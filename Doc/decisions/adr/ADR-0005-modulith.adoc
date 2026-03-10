@@ -1,0 +1,160 @@
+= ADR-0005: Modulith als Backend-Architekturmuster (Spring Modulith)
+:status: akzeptiert
+:datum: 2026-02-21
+:entscheider: Architekt
+:tags: Architektur, Backend, Modulith, Spring Modulith
+
+[cols="1,3"]
+|===
+| *Status* | *{status}*
+| *Datum* | *{datum}*
+| *Entscheider* | *{entscheider}*
+| *Tags* | *{tags}*
+|===
+
+== Kontext
+
+Das Backend der Caviar Exchange umfasst mehrere fachliche Domänen (Identity, Orders, Deals,
+Fulfillment), die klar voneinander getrennt sein müssen — insbesondere um die spätere Ergänzung einer
+Payment-Domäne (Escrow, F5) zu ermöglichen.
+
+Gleichzeitig gelten folgende Rahmenbedingungen (<<section-architecture-constraints,Kapitel 2>>):
+
+* *Erwartete Last* — J1=500, J2=1.500, J3=5.000 Nutzer. Verteilte Infrastruktur ist für diesen
+  Maßstab nicht erforderlich.
+* *Kein Budget* — keine kommerzielle Infrastruktur für verteilte Systeme in der Anfangsphase.
+* *Wartbarkeit (Qualitätsziel Prio 5)* — neue Features sollen ohne Beeinträchtigung anderer Module
+  ergänzbar sein.
+
+Daraus ergibt sich die Frage: **Wie werden die fachlichen Domänen technisch voneinander abgegrenzt,
+ohne verteilte Systemkomplexität einzuführen, die zum aktuellen Zeitpunkt keinen Mehrwert bietet?**
+
+Die Anforderungen an die Modulgrenzen sind strikt: Ein Modul darf nicht auf die Interna eines anderen
+Moduls zugreifen — weder auf dessen Domain-Objekte noch auf dessen Repositories. Kommunikation erfolgt
+ausschließlich über definierte Public APIs (Primary Ports).
+
+== Entscheidung
+
+Das Backend wird als **Modulith mit Spring Modulith** umgesetzt — ein einzelnes Deployment-Artefakt,
+intern modular wie Microservices organisiert.
+
+=== Modulstruktur
+
+Jede fachliche Domäne wird als eigenständiges Spring-Modulith-Modul umgesetzt:
+
+* `identity/` — Participant-Verwaltung, Business-Management, Verifizierung
+* `orders/` — Erstellung und Verwaltung von Buy/Sell Orders, Matching kompatibler Gegenorders
+* `deals/` — Deal Draft, Verhandlung, Bestätigung, verbindlicher Contract
+* `fulfillment/` — Lieferung, Abnahme, Dispute-Handling
+
+NOTE: Matching wurde als Domain Service in das Orders-Modul integriert (ursprünglich als
+separates Modul vorgesehen). Der Matching-Algorithmus ist eine spezialisierte Query auf aktive
+Orders und benötigt ohne Domain Events keine eigene Modulgrenze. Bei wachsender Komplexität
+kann das Modul später extrahiert werden — der Modulith macht dies einfach.
+
+=== Grenz-Enforcement
+
+* *Modul-API*: Alles auf oberster Paketebene eines Moduls ist `public` und bildet die offizielle
+  Schnittstelle.
+* *Modul-Interna*: Alles im `internal/`-Unterpaket ist für andere Module unsichtbar.
+* *Compile-/Test-Zeit-Guard*: `ApplicationModules.verify()` schlägt fehl, sobald ein Modul auf
+  Interna eines anderen Moduls zugreift.
+
+=== Inter-Modul-Kommunikation
+
+Kommunikation zwischen Modulen erfolgt ausschließlich über die öffentlichen Modul-APIs (Primary Ports).
+Explizite, direkte Aufrufe sind gegenüber indirekten Mechanismen bevorzugt — Abhängigkeiten zwischen
+Modulen sind im Code klar sichtbar.
+
+== Betrachtete Alternativen
+
+=== Microservices
+
+Beschreibung:
+Jede fachliche Domäne als eigenständiger Service mit eigener Datenbank und eigenem Deployment.
+
+Vorteile:
+
+* Stärkste Isolation — physisch getrennte Prozesse und Datenbanken
+* Unabhängige Skalierung einzelner Domänen
+* Technologie-Heterogenität möglich
+
+Nachteile:
+
+* *Betriebskomplexität* — Service Discovery, Distributed Tracing, API Gateway, Netzwerk-Fehler,
+  Eventual Consistency. Diese Komplexität ist nur gerechtfertigt, wenn unabhängige Skalierung
+  einzelner Domänen tatsächlich erforderlich ist — bei der erwarteten Last (J1=500–J3=5.000
+  Nutzer) ist das nicht der Fall.
+* *Transaktionale Integrität* — ACID-Transaktionen über Servicegrenzen hinweg erfordern
+  Saga-Pattern oder Two-Phase-Commit. Widerspricht Qualitätsziel Zuverlässigkeit (Prio 4) und
+  erhöht die Fehlerquellen erheblich.
+* *Infrastrukturkosten* — Mehrere Container/VMs, Load Balancer, separate Datenbanken. Kein
+  Budget vorhanden (<<section-architecture-constraints,Kapitel 2>>).
+* *Monolith-First-Prinzip* — Modulgrenzen sind bei einem Modulith bereits klar definiert.
+  Der Migrationspfad zu Microservices bleibt erhalten — aber der Zeitpunkt ist datengetrieben,
+  nicht vorab festgelegt.
+
+=== Plain Spring Boot ohne Modul-Enforcement (gewählt als Basis, erweitert um Spring Modulith)
+
+Beschreibung:
+Standard-Spring-Boot-Anwendung mit Package-by-Feature, aber ohne Framework-gestützte
+Grenzüberwachung. Konventionen statt Enforcement.
+
+Vorteile:
+
+* Kein zusätzliches Framework nötig
+* Maximale Flexibilität
+
+Nachteile:
+
+* *Keine automatische Grenzkontrolle* — Abhängigkeiten zwischen Modulen werden nicht erkannt.
+  Verstöße gegen Modulgrenzen schleichen sich unbemerkt ein (Erosion).
+* *Kein isoliertes Modul-Testing* — Ohne `@ApplicationModuleTest` muss für jeden Modultest der
+  gesamte Spring-Kontext hochgefahren werden.
+* *Convention Drift* — Bei wachsender Codebasis ohne Tooling-Unterstützung entstehen unweigerlich
+  Cross-Modul-Abhängigkeiten, die erst spät auffallen.
+
+=== Packages-by-Feature ohne Framework
+
+Beschreibung:
+Fachliche Strukturierung nach Features/Domänen, aber ohne Spring Modulith oder vergleichbares
+Framework. Stattdessen ArchUnit-Regeln oder manuelle Code-Reviews.
+
+Vorteile:
+
+* Keine Framework-Abhängigkeit
+* ArchUnit bietet flexible Regelprüfung
+
+Nachteile:
+
+* *Höherer Pflegeaufwand* — ArchUnit-Regeln müssen manuell geschrieben und aktualisiert werden.
+* *Kein isoliertes Modul-Testing* — Kein Äquivalent zu `@ApplicationModuleTest`.
+
+== Konsequenzen
+
+=== Positive Auswirkungen
+
+* *Erzwungene Modulgrenzen* — `ApplicationModules.verify()` verhindert schleichende Kopplung.
+  Architekturverstöße werden sofort beim Test erkannt, nicht erst im Code-Review.
+* *Isoliertes Modul-Testing* — `@ApplicationModuleTest` fährt nur den Spring-Kontext eines
+  einzelnen Moduls hoch und mockt alle anderen Module automatisch (~2s statt ~10s+).
+* *Migrationspfad* — Bei Bedarf können einzelne Module zu Microservices extrahiert werden,
+  da die Grenzen bereits sauber definiert sind.
+* *Ein-Personen-Team-tauglich* — Ein Deployment, eine Datenbank, eine CI/CD-Pipeline.
+  Minimaler Betriebsaufwand (Qualitätsziel Wartbarkeit, Prio 5).
+
+=== Negative Auswirkungen
+
+* *Spring-Modulith-Dependency* — Zusätzliche Abhängigkeit im Build. Spring Modulith ist relativ
+  jung (GA seit 2023), aber von VMware/Broadcom gepflegt und Teil des Spring-Ökosystems.
+* *Konventionen lernen* — Modul-API vs. `internal/`-Paket muss als Konvention verstanden und
+  eingehalten werden.
+* *Shared-Database-Kopplung* — Alle Module teilen sich eine Datenbank. Cross-Modul-JOINs auf
+  SQL-Ebene sind technisch möglich, aber architektonisch unerwünscht (siehe DD-0004).
+  Spring Modulith kann SQL-Abhängigkeiten nicht erkennen — dafür gelten Code-Konventionen.
+
+=== Maßnahmen
+
+* `ApplicationModules.verify()` als Test in die CI/CD-Pipeline aufnehmen
+* Modul-Verzeichnisstruktur dokumentieren (<<section-building-block-view,Kapitel 5>>, sobald
+  ausgearbeitet)

@@ -1,0 +1,131 @@
+[[section-risks-and-technical-debt]]
+== Risiken & Technische Schulden
+
+=== Offene regulatorische Einordnung
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Risiko
+| Die regulatorische Einordnung der Plattform ist ungeklärt. CX handelt nicht selbst mit Kaviar, sondern
+  vermittelt den Kontakt zwischen Geschäftspartnern, prüft Teilnehmerdokumente (Lizenzen, Gewerbescheine)
+  und hält verbindliche Contracts zwischen Dritten fest.
+
+| Mögliche Auswirkungen
+| Es ist unklar, ob für dieses Geschäftsmodell regulatorische Anforderungen gelten — etwa aus dem
+  Lebensmittelrecht (Vermittlung im Lebensmittelhandel), dem Handelsrecht (Festhalten verbindlicher Contracts)
+  oder branchenspezifischen Vorschriften. Fehlende Compliance könnte den Betrieb der Plattform gefährden.
+
+| Empfohlene Maßnahme
+| Rechtliche Beratung einholen, um die regulatorische Einordnung zu klären, bevor die Plattform
+  produktiv geht. Ergebnis als ADR dokumentieren.
+|===
+
+=== Architektonische Implikationen des geplanten Escrow Service
+
+Langfristig soll die Plattform einen Escrow Service anbieten (vgl. F8, Kapitel 1). Obwohl dieses Feature
+nicht Teil des MVP ist, hat es bereits jetzt Auswirkungen auf Architekturentscheidungen.
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Risiko
+| Escrow (treuhänderische Zahlungsabwicklung) unterliegt strengen regulatorischen Anforderungen.
+  Je nach Ausgestaltung können die EU-Zahlungsdiensterichtlinie (PSD2), das Zahlungsdienste-
+  aufsichtsgesetz (ZAG) oder eine BaFin-Lizenzpflicht greifen. Dies verschärft das bereits offene
+  Regulatorik-Risiko erheblich.
+
+| Mögliche Auswirkungen
+a|
+* *Regulatorik:* Financial KYC ist strenger als die bestehende Business-Verifizierung (KYB).
+  Anti-Geldwäsche-Anforderungen (AML) könnten hinzukommen.
+* *Qualitätsziele:* Funktionale Korrektheit (Prio 1) und Integrität (Prio 3) werden kritischer,
+  da fehlerhafte Beträge oder manipulierte Transaktionen direkten finanziellen Schaden verursachen.
+  Zuverlässigkeit (Prio 4) gewinnt an Bedeutung — ein Ausfall während einer Zahlung bedeutet,
+  dass Geld im unklaren Zustand verbleibt.
+* *Architektur:* Die Payment-Domäne muss als eigenständiger Bounded Context an den Fulfillment-Prozess
+  (Prozess 7, Kapitel 6) andocken können. Dazu sind saubere Domänengrenzen, event-basierte
+  Kommunikation an Zustandsübergängen und eine auditierbare Datenarchitektur nötig.
+
+| Empfohlene Maßnahme
+a|
+* Architektur von Anfang an auf saubere Domänentrennung und event-basierte Kommunikation an
+  Bounded-Context-Grenzen auslegen — insbesondere am Fulfillment-Prozess (Zustandsübergänge
+  als Andockpunkte für spätere Zahlungsfreigabe).
+* Audit-Logging-Infrastruktur frühzeitig vorsehen (nützt auch ohne Escrow).
+* Datenbank-Schema so schneiden, dass Financial-Tabellen später ergänzt werden können.
+* Regulatorische Klärung für Escrow in die bestehende Rechtsberatung (siehe oben) einbeziehen.
+* Detaillierte Architekturprinzipien in Kapitel 4 (Lösungsstrategie) dokumentieren, sobald dieses
+  Kapitel erarbeitet wird.
+|===
+
+=== Offene Konzeption der Plattformgebühren
+
+CX erhebt pro Trade eine prozentuale Transaktionsgebühr (F5). Das Grundkonzept (2-Stufen-Plan:
+rechnungsbasiert im MVP, Zahlungsdienst-Integration langfristig) steht, aber zahlreiche fachliche
+und technische Fragen sind noch ungeklärt.
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Risiko
+| Zentrale Fragen zur Gebührenabwicklung sind offen — u.{nbsp}a. wer zahlt (Buyer, Seller, beide),
+  Prozentsatz (fix vs. gestaffelt), Abrechnungsrhythmus, Mahnwesen und Konsequenzen bei
+  Nichtzahlung. Ohne frühzeitige Klärung können sich Anforderungen an Datenmodell und
+  Modulschnitt nachträglich als inkonsistent herausstellen.
+
+| Mögliche Auswirkungen
+a|
+* *Datenmodell:* Fehlende Klarheit über Berechnungsgrundlage und Fälligkeit kann das
+  Billing-Schema im Nachhinein erzwingen
+* *Modulschnitt:* Das Billing-Modul ist als eigenständiges Modul mit `BillingProfile`
+  (individueller Prozentsatz pro Business) und `Invoice` umgesetzt
+  (<<section-building-block-view,Kapitel 5>>). Abhängigkeit ausschließlich zum Contracts-Modul.
+* *Stufe 2 (Zahlungsdienst):* CX muss sich als Plattform beim PSP verifizieren lassen,
+  was Vorlaufzeit erfordert (Stripe Connect: Geschäftsmodell-Prüfung, KYC)
+
+| Empfohlene Maßnahme
+a|
+* Offene Fragen systematisch klären — Fragenkatalog in <<plattformgebuehren,Kapitel 8>>
+* Billing-Modul im Modulith von Beginn an vorsehen, auch wenn die Implementierung im MVP
+  minimal ist (Rechnungs-Adapter)
+* Bei Stufe 2 frühzeitig Kontakt zum anvisierten PSP aufnehmen, um Verifizierungsprozess
+  und Integrationsanforderungen zu klären
+|===
+
+=== Vereinfachte Admin-Rolle im MVP
+
+Im MVP existiert nur eine monolithische „Admin"-Rolle, die sämtliche administrativen Aufgaben bündelt
+(Registrierungsprüfung, Dokumentenprüfung, Benutzerverwaltung, Notfall-Rechtevergabe).
+In der Laufzeitsicht (Kapitel 6) wird diese Rolle bereits als „Admin / Support / Compliance" geführt,
+um die fachlich unterschiedlichen Verantwortlichkeiten sichtbar zu machen.
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Technische Schuld
+| Die fehlende Rollentrennung ist eine bewusste MVP-Vereinfachung. Bei wachsendem Team oder
+  regulatorischen Anforderungen (z.{nbsp}B. Vier-Augen-Prinzip bei Verifizierungen, Audit-Trails
+  pro Rolle) muss die Admin-Rolle in spezialisierte Rollen aufgeteilt werden — etwa:
+  *Admin* (Systemkonfiguration, Benutzerverwaltung),
+  *Support* (Kundenanfragen, Dispute-Bearbeitung),
+  *Compliance* (Dokumentenprüfung, KYB-Verifizierung).
+
+| Mögliche Auswirkungen
+| Solange nur eine Person administrative Aufgaben übernimmt, ist die Sammelrolle unkritisch.
+  Bei mehreren Administratoren fehlen jedoch Zuständigkeitsgrenzen und
+  feingranulare Berechtigungen — was Fehler, Sicherheitslücken oder Compliance-Verstöße
+  begünstigen kann.
+
+| Empfohlene Maßnahme
+a|
+* Rollentrennung einplanen, sobald mehr als eine Person administrative Aufgaben übernimmt
+  oder regulatorische Anforderungen (siehe Abschnitt „Offene regulatorische Einordnung") dies erfordern.
+* Autorisierungsmodell von Anfang an so gestalten, dass Berechtigungen an Rollen gebunden sind
+  und neue Rollen ohne Umbau ergänzt werden können (rollenbasierte Zugriffskontrolle / RBAC).
+* Audit-Logging frühzeitig vorsehen (deckt sich mit Escrow-Empfehlung, siehe oben).
+|===

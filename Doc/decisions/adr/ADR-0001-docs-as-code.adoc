@@ -1,0 +1,114 @@
+= ADR-0001: Docs-as-Code
+:datum: 2026-01-25
+:entscheider: Architekt
+:tags: Architektur, Dokumentation, Tooling
+
+== Kontext
+
+Für das Projekt CXC wird eine umfangreiche und langlebige Architekturdokumentation benötigt.
+Die Anwendung ist fachlich und technisch komplex und wird voraussichtlich über einen langen
+Zeitraum weiterentwickelt.
+
+Zu Beginn des Projekts wurde geprüft, ob die Dokumentation in einem
+UI-basierten Tool (z. B. Canva oder Obsidian mit grafischen Diagrammen)
+oder als Docs-as-Code geführt werden soll.
+
+Die Entscheidung betrifft nicht nur das Tooling, sondern grundlegend:
+
+* wie Architekturwissen entsteht,
+* wie Änderungen nachvollzogen werden können,
+* wie neue Teammitglieder eingearbeitet werden,
+* und wie gut sich die Dokumentation mit der Softwareentwicklung verzahnt.
+
+Ein späterer Wechsel der Dokumentationsstrategie würde einen hohen Migrationsaufwand verursachen
+und birgt das Risiko von Wissensverlust.
+
+== Entscheidung
+
+Die Architekturdokumentation wird als Code (Docs-as-Code) geführt.
+
+* Struktur: arc42 (siehe ADR-0002)
+* Format: AsciiDoc
+* Repository: Monorepo mit Anwendungscode (siehe ADR-0003)
+* Diagramme: textbasiert mit PlantUML und Structurizr
+* Rendering: automatisiert über GitHub Actions (PDF-Ausgabe in separatem Branch)
+
+UI-basierte Dokumentationswerkzeuge wie Canva oder rein grafische Editoren
+werden nicht als primäres System zur Erstellung oder Pflege der Architekturdokumentation verwendet.
+
+== Betrachtete Alternativen
+
+=== UI-basierte Dokumentation (z. B. Canva, Obsidian mit grafischen Diagrammen)
+
+Beschreibung:
+Dokumentation und Diagramme werden über grafische Editoren mit Drag-and-Drop erstellt
+und manuell gepflegt.
+
+Vorteile:
+
+* Niedrige Einstiegshürde
+* Schnelle Visualisierung in frühen Projektphasen
+* Intuitive Bedienung für nicht-technische Nutzer
+
+Nachteile:
+
+* Keine oder nur eingeschränkte Commit-Historie
+* Änderungen sind nicht semantisch nachvollziehbar
+* Keine saubere Zuordnung von Änderungen zu Features oder PRs
+* Diagrammänderungen sind nicht diffbar
+* Pfeile, Beziehungen und Richtungen sind visuell, aber nicht semantisch eindeutig
+* Begrenzte oder nicht reproduzierbare Automatisierung
+* Geringe Unterstützung durch KI bei grafischen Diagrammen
+* Hoher manueller Aufwand bei wachsender Dokumentation
+* Ein späterer Wechsel zu Docs-as-Code ist teuer und fehleranfällig
+
+=== Dokumentation als Code (Docs-as-Code) mit textbasierten Diagrammen (gewählt)
+
+Beschreibung:
+Dokumentation wird wie Quellcode behandelt und versioniert.
+Diagramme werden textuell beschrieben und automatisiert gerendert.
+
+Vorteile:
+
+* Vollständige Nachvollziehbarkeit über Git-Commit-Historie
+* Änderungen sind diffbar und reviewbar
+* Feature-bezogene Änderungen können gemeinsam mit Code per Pull Request erfolgen
+* Klare Semantik von Beziehungen, Pfeilrichtungen und Abhängigkeiten in Diagrammen
+* Hohe Qualität und Konsistenz durch automatisiertes Rendering
+* Sehr gute Unterstützung durch KI bei textbasierten Diagrammen und Dokumentation
+* Bessere Wartbarkeit und Skalierbarkeit der Dokumentation
+* Hohe Produktivität bei wachsender Dokumentationsmenge
+
+Nachteile:
+
+* Höhere Einstiegshürde
+* Initial höherer Setup-Aufwand
+* Weniger „spontanes Zeichnen“ als in UI-Tools
+
+== Konsequenzen
+
+=== Positive Auswirkungen
+
+* Architekturentscheidungen und deren Begründungen sind langfristig nachvollziehbar
+* Dokumentationsänderungen sind eindeutig mit Features und Pull Requests verknüpft
+* Diagramme sind konsistent, reproduzierbar und semantisch eindeutig
+* Neue Teammitglieder können Änderungen historisch nachvollziehen
+* Die Dokumentation skaliert mit der Codebasis
+* KI-gestützte Unterstützung (Analyse, Ergänzung, Refactoring) ist effektiv möglich
+* Die langfristige Produktivität des Teams steigt
+
+=== Negative Auswirkungen
+
+* Höherer initialer Aufwand für Struktur, Tooling und Konventionen
+* Schulungsbedarf für neue Teammitglieder ohne Docs-as-Code-Erfahrung
+* Weniger geeignet für rein exploratives, informelles Skizzieren
+
+== Langfristige Bewertung
+
+Die Entscheidung für Docs-as-Code ist bewusst langfristig getroffen worden.
+Ein späterer Wechsel von Docs-as-Code zurück zu einem UI-basierten Tool
+würde einen hohen manuellen Migrationsaufwand verursachen und
+die bestehende Änderungs- und Entscheidungshistorie entwerten.
+
+Die erwarteten Produktivitäts- und Qualitätsgewinne überwiegen
+den initialen Mehraufwand deutlich.

@@ -1,0 +1,171 @@
+include::../styles/attributes.adoc[]
+
+[[section-system-scope-and-context]]
+== Kontextabgrenzung
+
+Dieses Kapitel grenzt die Caviar Exchange von ihren externen Kommunikationspartnern ab und beschreibt
+die fachlichen sowie technischen Schnittstellen.
+
+Die Akteure sind in den Diagrammen bewusst aggregiert: Guest, Buyer, Seller und Business Admin werden
+als _Participant_ zusammengefasst. Die detaillierte Rollenhierarchie und Berechtigungsmatrix sind in
+<<section-introduction-and-goals,Kapitel 1>> (Akteurstabelle) und <<section-concepts,Kapitel 8>>
+(Rollenmodell) dokumentiert.
+
+=== Fachlicher Kontext
+
+Das Kontextdiagramm zeigt die Caviar Exchange als Black Box mit eingehenden und ausgehenden
+Datenflüssen — im Unterschied zum Use-Case-Diagramm in <<section-introduction-and-goals,Kapitel 1>>,
+das die funktionalen Anforderungen aus Nutzersicht darstellt.
+
+[plantuml,format=svg]
+....
+@startuml business_context
+title Fachlicher Kontext — Caviar Exchange
+
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontSize 12
+skinparam actor {
+  BackgroundColor #08427B
+  FontColor #ffffff
+  BorderColor #073B6F
+}
+skinparam rectangle {
+  BackgroundColor #438DD5
+  FontColor #ffffff
+  BorderColor #2E6DA4
+}
+skinparam database {
+  BackgroundColor #999999
+  FontColor #ffffff
+  BorderColor #777777
+}
+skinparam note {
+  BackgroundColor #999999
+  FontColor #ffffff
+  BorderColor #777777
+}
+
+actor "Explorer\n(anonym)" as explorer
+actor "Participant\n(Guest/Buyer/Seller)" as participant
+actor "Admin" as admin
+
+rectangle "Caviar Exchange" as cx
+
+rectangle "E-Mail-Service\n(Resend/SendGrid)" as email #999999
+rectangle "Newsletter-Dienst" as newsletter #999999
+rectangle "CDN / Hosting\n(Vercel/Cloudflare)" as cdn #999999
+database "Lead-Datenbank" as leaddb #999999
+rectangle "Payment Service Provider\n(Stufe 2)" as psp #DDDDDD
+rectangle "Escrow Service\n(F8, nicht MVP)" as escrow #DDDDDD
+
+explorer --> cx : registriert sich
+participant --> cx : Orders, Deals,\nBusiness-Verwaltung
+admin --> cx : Verifizierung,\nTeilnehmerverwaltung
+cx --> email : Benachrichtigungen
+cx --> newsletter : Newsletter an Leads
+cx --> cdn : Landing Page
+cx --> leaddb : Lead-Daten
+cx ..> psp : Gebuehreneinzug\n(Stufe 2)
+cx ..> escrow : Treuhandabwicklung\n(F8)
+
+legend right
+  |= Legende |
+  | Durchgezogen = MVP |
+  | Gestrichelt = kuenftig |
+endlegend
+
+@enduml
+....
+
+Der *Payment Service Provider (PSP)* und der *Escrow Service* sind zwei regulatorisch getrennte
+externe Systeme (vgl. <<plattformgebuehren,Kapitel 8>>):
+
+* *PSP* (F6, Stufe 2): Automatisierter Einzug der Plattformgebühr über einen lizenzierten
+  Zahlungsdienstleister (z.{nbsp}B. Stripe, PayPal). Nicht im MVP — im MVP erfolgt die
+  Gebührenabwicklung rechnungsbasiert ohne externes System.
+* *Escrow Service* (F8): Treuhänderische Zahlungsabwicklung zwischen Buyer und Seller.
+  Nicht im MVP. Erfordert BaFin-Lizenz oder lizenzierten Partner
+  (siehe <<section-risks-and-technical-debt,Kapitel 11>> zu regulatorischen Risiken).
+
+Die *Lead-Datenbank* ist eine eigene Managed Database, getrennt von der Haupt-Datenbank der Web App.
+Sie wird ausschließlich über Serverless Functions der Landing Page angesprochen (siehe DD-0003).
+
+=== Technischer Kontext
+
+Das Container-Diagramm zeigt die interne Struktur der Plattform mit den technischen Kanälen und
+Protokollen zu den externen Systemen. Die Plattform besteht aus zwei getrennten Frontend-Anwendungen
+und einem gemeinsamen Backend (ADR-0004).
+
+[plantuml,format=svg]
+....
+@startuml technical_context
+title Technischer Kontext — Interne Struktur mit technischen Kanaelen
+
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontSize 12
+skinparam actor {
+  BackgroundColor #08427B
+  FontColor #ffffff
+  BorderColor #073B6F
+}
+skinparam rectangle {
+  BackgroundColor #438DD5
+  FontColor #ffffff
+  BorderColor #2E6DA4
+}
+skinparam database {
+  BackgroundColor #438DD5
+  FontColor #ffffff
+  BorderColor #2E6DA4
+}
+
+actor "Explorer" as explorer
+actor "Participant" as participant
+actor "Admin" as admin
+
+rectangle "E-Mail-Service" as emailService #999999
+rectangle "Newsletter-Dienst" as newsletterService #999999
+database "Lead-Datenbank\n(Managed Database)" as leadDb #999999
+rectangle "Payment Service Provider\n(Stufe 2)" as psp #DDDDDD
+rectangle "Escrow Service\n(F8)" as escrow #DDDDDD
+
+rectangle "Caviar Exchange" as cx {
+  rectangle "Landing Page\n[Next.js SSG]\nMarketing und Lead-Erfassung" as landingPage
+  rectangle "Web App\n[React / TypeScript]\nHandelsfunktionen, Verifizierung,\nBusiness-Verwaltung" as webApp
+  rectangle "Backend\n[Spring Boot / Kotlin]\nGeschaeftslogik: Orders,\nMatching, Contracts" as backend
+  database "Datenbank\n[SQL]\nPersistenz" as mainDb
+}
+
+explorer --> landingPage : "Besucht, registriert sich [HTTPS]"
+participant --> webApp : "Nutzt Handelsfunktionen [HTTPS]"
+admin --> webApp : "Administriert Plattform [HTTPS]"
+webApp --> backend : "API-Aufrufe [REST / HTTPS]"
+backend --> webApp : "Echtzeit-Benachrichtigungen\n[WebSockets / SSE]"
+backend --> mainDb : "Liest und schreibt [SQL / JDBC]"
+backend --> emailService : "Versendet E-Mails [REST API]"
+landingPage --> leadDb : "Speichert Lead-Daten\n[SQL (Serverless)]"
+landingPage --> newsletterService : "Versendet Newsletter [REST API]"
+backend ..> psp : "Gebuehreneinzug (Stufe 2)\n[REST API]"
+backend ..> escrow : "Treuhandabwicklung (F8)\n[TBD]"
+
+legend right
+  |= Legende |
+  | Durchgezogen = MVP |
+  | Gestrichelt = kuenftig |
+endlegend
+
+@enduml
+....
+
+==== Subdomain-Routing (ADR-0004)
+
+* `caviar-exchange.com` → Landing Page (CDN, statisch generiert via Next.js SSG)
+* `app.caviar-exchange.com` → Web App (eigene Infrastruktur, Reverse Proxy)
+
+==== Offene technische Entscheidungen
+
+* *Infrastruktur / Deployment*: Hosting-Strategie für Web App und Backend noch nicht entschieden
+* *Datenbank-Technologie*: Haupt-Datenbank der Web App noch offen (ACID-Anforderungen stehen fest)
+* *Echtzeit-Protokoll*: WebSockets vs. SSE — Entscheidung ausstehend

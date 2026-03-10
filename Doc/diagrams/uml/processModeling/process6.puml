@@ -1,0 +1,61 @@
+@startuml
+title Prozess 6 - Deal-Phase und verbindlicher Abschluss
+
+|Buyer|
+start
+:Matching-Ergebnis annehmen\noder Kaufabsicht aus Sell Order starten;
+
+|Plattform|
+:Deal Draft erzeugen;
+note right
+Status: In Progress
+
+Snapshot:
+- Produkt- und Qualitaetsparameter
+- Menge, Einheit
+- Preislogik
+- Lieferbedingungen
+- Teillieferungsregel
+- Lieferzeitfenster
+- Compliance (z. B. CITES)
+
+Buyer und Seller eindeutig zugeordnet
+end note
+
+|Buyer|
+:Deal-Parameter pruefen;
+
+|Seller|
+:Deal-Parameter pruefen;
+
+|Plattform|
+:Anpassungsphase ermoeglichen;
+note right
+Ping-Pong zwischen Buyer und Seller
+Alle Aenderungen werden getrackt
+end note
+:Status = Commitment;
+
+|Buyer|
+:Deal bestaetigen;
+
+|Seller|
+:Deal bestaetigen;
+
+|Plattform|
+:Status = Deal fix;
+
+:Deal abschliessen;
+note right
+Statuswechsel:
+confirmed
+
+Verpflichtungen:
+Buyer -> Kaufabsicht bestaetigt
+Seller -> Lieferverpflichtung bestaetigt
+end note
+
+:Deal an Abwicklung uebergeben;
+
+stop
+@enduml

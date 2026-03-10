@@ -1,0 +1,108 @@
+[[section-glossary]]
+== Glossar
+
+[%header, cols="1,3"]
+|===
+| Begriff | Bedeutung
+
+| Adapter | Technische Implementierung eines Ports in der Hexagonalen Architektur — z.{nbsp}B.
+  JPA-Repository, REST-Controller, Event-Publisher.
+| ADR | siehe unten
+| Auktion | Zeitlich begrenzter Verkaufsprozess für besondere Handelsgüter (z.{nbsp}B. seltene Großposten).
+  Ein Seller erstellt eine Auktion mit Minimumpreis, optionalem BuyOut-Preis und Zeitlimit. Verifizierte
+  Buyer geben Gebote ab. Nach Auktionsende entsteht direkt ein verbindlicher Contract (ohne Deal Draft).
+  Unterstützte Typen: Englische, Holländische, Erstpreis-, Vickrey- und Terminauktion (F9, Stufe 2).
+| Admin | Plattformadministrator. Verwaltet den Verifizierungsprozess, prüft Registrierungen und Dokumente.
+| Aggregate | Cluster zusammengehöriger Domain-Objekte mit einer Wurzel-Entity (Aggregate Root). Nur über
+  die Root zugreifbar, definiert eine Konsistenzgrenze. Liegt vollständig innerhalb eines Moduls.
+| Explorer | Anonymer, nicht registrierter Participant. Sieht ausschließlich die Landingpage und kann sich registrieren.
+| Business | Organisatorische Entität (juristische Person). Vertragspartner bei Trades. Kein Akteur im
+  Use-Case-Diagramm — Buyer und Seller handeln im Auftrag ihres Business. Durchläuft einen mehrstufigen
+  Verifizierungsprozess (Nicht verifiziert → Buyer verifiziert → Seller verifiziert).
+| Business Admin | Guest mit erweiterten Verwaltungsrechten innerhalb seines Business (Mitgliederverwaltung,
+  Business-Daten). Der erste Guest, der ein Business anlegt, erhält automatisch diese Rolle.
+  Trading-Rechte ergeben sich aus dem Verifizierungslevel des Business.
+| Bid | Gebot eines Buyers auf eine laufende Auktion. Enthält den gebotenen Betrag und einen Zeitstempel.
+  Bei verdeckten Auktionstypen (Erstpreis, Vickrey) ist das Gebot für andere Bieter nicht sichtbar (F9, Stufe 2).
+| Billing | Eigenständiges Modul im Modulith. Verwaltet individuelle Gebührensätze pro Business
+  (`BillingProfile`, durch Admin konfigurierbar), berechnet die Plattformgebühr pro Contract und
+  erstellt Rechnungen (`Invoice`). Im MVP rechnungsbasiert, langfristig über PSP-Adapter
+  automatisiert (vgl. F5, <<plattformgebuehren,Kapitel 8>>).
+| BillingProfile | Aggregate im Billing-Modul. Speichert den individuellen Gebührensatz (Prozentsatz)
+  für ein Business. Wird durch den Admin konfiguriert. Bestehende Rechnungen bleiben bei
+  Änderung des Prozentsatzes unverändert.
+| Bounded Context | Fachlich abgegrenzter Bereich mit eigenem Domänenmodell und eigener Sprache (DDD).
+  Ein Konzept kann in verschiedenen Contexts unterschiedliche Bedeutung haben.
+| Buyer | Participant, der einem auf Buyer-Level verifizierten Business zugeordnet ist. Kann Buy Orders
+  erstellen, Matchings bearbeiten und Trades einsehen — stets im Namen des Business.
+| BuyOut-Preis | Optionaler Sofortkaufpreis bei einer Auktion. Wird dieser Preis geboten, endet die Auktion
+  sofort und der Bieter erhält den Zuschlag (F9, Stufe 2).
+| CQRS | Command Query Responsibility Segregation — Architekturmuster, bei dem Schreib- und
+  Lesezugriffe über getrennte Pfade laufen (DD-0004).
+| DD | siehe unten
+| Deal Draft | Vorläufiger Vertragsentwurf, der nach einem Match entsteht. Wird erst durch manuelle
+  Bestätigung beider Parteien zum verbindlichen Contract.
+| initialPrice | Eingefrorener Preis (Value Object `Money`) zum Zeitpunkt der Deal-Draft-Erstellung.
+  Stellt sicher, dass die Verhandlungsbasis stabil bleibt, auch wenn sich der Order-Preis nachträglich
+  ändert. Gespeichert im Deal-Aggregate.
+| Escrow Service | Treuhänderische Zahlungsabwicklung: Die Plattform verwahrt die Zahlung des Buyers,
+  bis die vereinbarten Lieferbedingungen erfüllt und bestätigt sind. Erst dann wird der Betrag an den
+  Seller freigegeben. Im MVP nicht enthalten, als langfristige Erweiterung geplant (vgl. F8, Kapitel 1).
+| Fill | Teil- oder Vollausführung einer Order.
+| Guest | Registrierter und vom Admin freigeschalteter Participant. Kann den Markt einsehen (lesend),
+  ein Business anlegen und Dokumente im Verification Center hochladen.
+| Hexagonale Architektur | Architekturmuster (auch: Ports & Adapters). Die Domänenlogik steht im
+  Zentrum, kommuniziert über Ports (Interfaces) mit der Außenwelt (ADR-0006).
+| Landing Page
+| Öffentlich zugängliche, SEO-optimierte Website der Caviar Exchange. Richtet sich an Explorer
+  (anonyme Besucher) und dient der Plattformpräsentation sowie Lead-Generierung. Technisch als
+  separate Next.js-Anwendung mit Static Site Generation umgesetzt (ADR-0004). Abzugrenzen von
+  der Web App.
+| Ledger Entry | Buchungssatz im (idealerweise) double-entry Ledger.
+| Match | Paarung kompatibler Buy- und Sell-Orders gemäß definierten Regeln (Sorte, Menge, Preis,
+  Haltbarkeitsdatum). Führt zu einem Deal Draft.
+| Modulith | Deployment-Architektur — ein Deployment-Artefakt, intern modular wie Microservices
+  organisiert. Erzwingt Modulgrenzen zur Compile-/Testzeit (Spring Modulith, ADR-0005).
+| Order | Buy- oder Sell-Auftrag im Orderbuch mit konkreten Produktdetails. Durchläuft einen Lebenszyklus
+  (Entwurf → Aktiv → …).
+| Payment Service Provider (PSP) | Lizenzierter Zahlungsdienstleister (z.{nbsp}B. Stripe, PayPal), über den CX
+  in Stufe 2 der Gebührenabwicklung Zahlungen einzieht. CX selbst verarbeitet keine Kartendaten und
+  kontrolliert keine Kundengelder Dritter.
+| Plattformgebühr | Prozentuale Transaktionsgebühr, die CX pro abgeschlossenem Trade als
+  Vermittlungsprovision erhebt (F5). Regulatorisch getrennt von Escrow (F8) — CX stellt eine
+  Rechnung für die eigene Leistung, verwahrt keine Gelder Dritter.
+| Participant | Oberbegriff für alle Nutzer der Plattform — unabhängig von ihrer Rolle. Umfasst Explorer,
+  Guests, Buyer, Seller und Business Admins.
+| Port | Interface zwischen Domain-Logik und Außenwelt in der Hexagonalen Architektur. Primary Port =
+  eingehend (HTTP, Events), Secondary Port = ausgehend (DB, Services).
+| Seller | Erbt alle Buyer-Berechtigungen. Kann zusätzlich Sell Orders erstellen. Voraussetzung: Das Business
+  muss auf Seller-Level verifiziert sein (erweiterte Nachweise wie Herstellerlizenzen und Zertifikate).
+| Trade | Ausgeführter, verbindlicher Handel zwischen zwei Businesses. Resultat eines bestätigten Deal Drafts.
+| Value Object | Unveränderliches Objekt ohne eigenen Identifier, definiert durch seine Attribute (DDD).
+  Beispiele: Money, Quantity, ContractSnapshot.
+| Verification Center | Bereich der Plattform, in dem Geschäftsdokumente (Lizenzen, Gewerbescheine) hochgeladen
+  und vom Admin geprüft werden. Die Verifizierung erfolgt auf Ebene des Business.
+| Contract | Verbindliche Vereinbarung zwischen zwei Businesses. Entsteht durch Bestätigung eines Deal Drafts
+  durch beide Parteien oder durch Auktionsende (F9, Stufe 2). Wird im eigenständigen Contracts-Modul
+  verwaltet und enthält einen unveränderlichen ContractSnapshot.
+| ContractSnapshot | Unveränderlicher Datenabzug (Value Object) zum Zeitpunkt der Contract-Erstellung.
+  Enthält die vereinbarten Produktparameter, Preis, Menge und Business-Daten beider Parteien. Macht
+  das Contracts-Modul für alle Leseoperationen autonom.
+| Web App
+| Authentifizierte Webanwendung der Caviar Exchange für verifizierte Participants (Guest, Buyer,
+  Seller, Business Admin, Admin). Bietet Zugang zu Marktdaten, Order-Management, Matching und
+  Vertragsabwicklung. Technisch als separate Frontend-Anwendung umgesetzt (ADR-0004). Abzugrenzen
+  von der Landing Page.
+|===
+
+ADR (Architecture Decision Record) dokumentiert eine Entscheidung, die:
+
+* das Architekturprofil beeinflusst (Qualitätsattribute, Systemstruktur, zentrale Konzepte)
+* teuer oder riskant ist zu ändern
+* langfristige Konsequenzen hat
+
+Design Decision (DD) dokumentiert eine Entscheidung, die:
+
+* nicht die Kernarchitektur verändert, aber
+* teamweite Konsistenz, Wartbarkeit oder Produktivität verbessert
+* relativ leicht änderbar ist, aber ohne Dokumentation schnell zu Drift führt

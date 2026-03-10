@@ -1,0 +1,18 @@
+include::../styles/attributes.adoc[]
+
+[[section-architecture-decisions]]
+== Architekturentscheidungen
+
+include::{adr-dir}/ADR-0001-docs-as-code.adoc[leveloffset=+2]
+include::{adr-dir}/ADR-0002-arc42.adoc[leveloffset=+2]
+include::{adr-dir}/ADR-0003-monorepo-strategie.adoc[leveloffset=+2]
+include::{adr-dir}/ADR-0004-frontend-split.adoc[leveloffset=+2]
+include::{adr-dir}/ADR-0005-modulith.adoc[leveloffset=+2]
+include::{adr-dir}/ADR-0006-hexagonale-architektur.adoc[leveloffset=+2]
+
+include::{dd-dir}/DD-0001-diagramm-tooling.adoc[leveloffset=+2]
+include::{dd-dir}/DD-0002-rendering-strategie.adoc[leveloffset=+2]
+include::{dd-dir}/DD-0003-lead-datensammlung.adoc[leveloffset=+2]
+include::{dd-dir}/DD-0004-cqrs-lesezugriffe.adoc[leveloffset=+2]
+include::{dd-dir}/DD-0005-webapp-technologie.adoc[leveloffset=+2]
+include::{dd-dir}/DD-0006-ui-komponenten.adoc[leveloffset=+2]

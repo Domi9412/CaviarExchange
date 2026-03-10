@@ -1,0 +1,38 @@
+@startuml business_verification_states
+title Business-Verifizierungsstufen
+
+[*] --> NichtVerifiziert : Business angelegt
+
+state "Nicht verifiziert" as NichtVerifiziert {
+}
+
+state "Buyer verifiziert" as BuyerVerifiziert {
+}
+
+state "Seller verifiziert" as SellerVerifiziert {
+}
+
+state "Abgelehnt" as Abgelehnt {
+}
+
+NichtVerifiziert --> BuyerVerifiziert : Buyer-Verifizierung\nbestanden
+NichtVerifiziert --> Abgelehnt : Verifizierung\nabgelehnt
+BuyerVerifiziert --> SellerVerifiziert : Seller-Verifizierung\nbestanden
+
+note right of NichtVerifiziert
+  Zugeordnete Participants:
+  nur Guest- und Admin-Rechte
+end note
+
+note right of BuyerVerifiziert
+  Zugeordnete Participants:
+  + Buy Orders, Matchings,
+  Trades, Trade-Dokumente
+end note
+
+note right of SellerVerifiziert
+  Zugeordnete Participants:
+  + Sell Orders erstellen
+end note
+
+@enduml

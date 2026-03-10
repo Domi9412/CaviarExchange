@@ -1,0 +1,6 @@
+include::../styles/attributes.adoc[]
+
+[[section-appendix]]
+== Anhang
+
+include::{practices}/claude-code.adoc[KI Tool]

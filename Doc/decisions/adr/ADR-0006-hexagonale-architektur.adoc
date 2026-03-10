@@ -1,0 +1,149 @@
+= ADR-0006: Hexagonale Architektur als interne Modulstruktur
+:status: akzeptiert
+:datum: 2026-02-21
+:entscheider: Architekt
+:tags: Architektur, Backend, Hexagonal, Ports & Adapters
+
+[cols="1,3"]
+|===
+| *Status* | *{status}*
+| *Datum* | *{datum}*
+| *Entscheider* | *{entscheider}*
+| *Tags* | *{tags}*
+|===
+
+== Kontext
+
+Jedes Modul im Spring Modulith (ADR-0005) benötigt eine interne Strukturierung, die folgende
+Anforderungen erfüllt:
+
+* *Testbarkeit* — Domain-Logik muss ohne Spring-Framework und ohne Datenbank testbar sein
+  (Qualitätsziel Wartbarkeit, Prio 5). Reine Kotlin-Tests in ~5ms statt ~10s+ mit vollem
+  Spring-Kontext.
+* *Austauschbarkeit* — Persistenz-Technologie und externe Dienste sollen austauschbar sein,
+  ohne die Domänenlogik zu verändern.
+* *Modulith-Kompatibilität* — Die interne Struktur muss nahtlos mit Spring Moduliths
+  API/Internal-Konvention zusammenspielen (ADR-0005).
+
+Daraus ergibt sich die Frage: **Welches Architekturmuster strukturiert die Module intern so, dass
+Domain-Logik isoliert bleibt und gleichzeitig die Modulith-API bedient wird?**
+
+== Entscheidung
+
+Jedes Modul wird intern nach der **Hexagonalen Architektur** (Ports & Adapters) strukturiert.
+
+=== Kernkonzept
+
+Die Domain-Logik steht im Zentrum und kommuniziert über Ports (Interfaces) mit der Außenwelt:
+
+* *Primary Ports* (eingehend, „driving"): Definieren, was das Modul anbietet — HTTP-Controller,
+  Event-Listener, Tests rufen diese Ports auf.
+* *Secondary Ports* (ausgehend, „driven"): Definieren, was die Domain von der Außenwelt braucht —
+  Repositories, externe Services. Implementiert durch Adapter (z.{nbsp}B. JPA, REST-Client).
+
+=== Synergy mit Modulith
+
+Der Primary Port eines Moduls IST gleichzeitig die Spring-Modulith-API. Dadurch entsteht kein
+Doppelaufwand — die öffentliche Schnittstelle des Moduls ist automatisch der Einstiegspunkt für
+andere Module:
+
+[source]
+----
+deals/
+├── DealService.kt              ← Primary Port = Modulith-API (public)
+├── DealQueryService.kt         ← Query Port = Modulith-API (public, CQRS)
+└── internal/
+    ├── domain/
+    │   ├── Deal.kt             ← Domain-Objekt / Aggregate Root
+    │   ├── NegotiationEntry.kt  ← Value Object
+    │   └── DealId.kt           ← Typed ID
+    ├── application/
+    │   └── DealServiceImpl.kt  ← Use Case / Orchestrierung
+    ├── port/
+    │   └── DealRepository.kt   ← Secondary Port (Interface)
+    └── adapter/
+        └── DealJpaAdapter.kt   ← Adapter (JPA-Implementierung)
+----
+
+=== Pragmatischer Umgang mit JPA-Annotationen
+
+Domain-Objekte dürfen `@Entity` und andere JPA-Annotationen tragen. Die Testbarkeit hängt an den
+Repository-Interfaces (Secondary Ports), nicht an der Annotation-Freiheit der Domain-Objekte:
+
+* Domain-Tests nutzen `InMemoryXxxRepository` — JPA-Annotationen sind dabei irrelevant.
+* Der Wegfall separater JPA-Entities und Mapping-Funktionen reduziert den Boilerplate erheblich
+  (bei 5 Modulen × n Entities ein signifikanter Unterschied).
+
+== Betrachtete Alternativen
+
+=== Clean Architecture (strikt)
+
+Beschreibung:
+Strikte Schichtentrennung nach Robert C. Martin. Domain-Objekte sind frei von
+Framework-Annotationen. Separates JPA-Entity pro Domain-Objekt mit bidirektionalen
+Mapping-Funktionen.
+
+Vorteile:
+
+* Maximale Framework-Unabhängigkeit der Domain-Schicht
+* Dependency Rule strikt eingehalten (Abhängigkeiten zeigen nur nach innen)
+
+Nachteile:
+
+* *Hoher Boilerplate* — Jedes Domain-Objekt benötigt ein korrespondierendes JPA-Entity
+  sowie `toJpa()`- und `toDomain()`-Funktionen. Bei 5 Modulen mit jeweils mehreren
+  Entities entsteht erheblicher Mapping-Code.
+* *Kein Synergieeffekt mit Modulith* — Die Use-Case-Schicht der Clean Architecture und die
+  Modulith-API sind zwei getrennte Abstraktionen, die aufeinander abgebildet werden müssen.
+* *Testbarkeit identisch* — Die Framework-Unabhängigkeit der Domain-Objekte bietet keinen
+  zusätzlichen Testvorteil, da Testbarkeit an Repository-Interfaces hängt, nicht an
+  Annotation-Freiheit.
+
+=== Simple Layered (Controller → Service → Repository)
+
+Beschreibung:
+Klassische Drei-Schichten-Architektur ohne explizite Ports und Adapter.
+
+Vorteile:
+
+* Einfach, wenig Overhead
+* Etabliertes Muster im Spring-Ökosystem
+
+Nachteile:
+
+* *Keine expliziten Ports* — Services können direkt auf Repositories anderer Module zugreifen.
+  Ohne Spring Modulith kein Enforcement; mit Spring Modulith ist dies zwar blockiert, aber die
+  interne Struktur macht den Unterschied zwischen API und Interna weniger explizit.
+* *Domain-Logik und Infrastruktur vermischt* — Ohne Port-Abstraktion ist die Domain-Logik
+  nicht ohne Spring/JPA testbar.
+* *Kein CQRS-Support* — Keine natürliche Trennung von Command- und Query-Pfaden
+  (vgl. DD-0004).
+
+== Konsequenzen
+
+=== Positive Auswirkungen
+
+* *Domain isoliert testbar* — Stufe 1 (Domain) und Stufe 2 (Use Cases) der Teststrategie
+  (<<teststrategie,Kapitel 8>>) laufen ohne Spring-Kontext und Datenbank (~5–10ms).
+* *Primary Port = Modulith-API* — Kein Doppelaufwand: Die öffentliche Modulschnittstelle ist
+  gleichzeitig der Primary Port. Andere Module rufen exakt dieselbe API auf wie HTTP-Controller.
+* *Weniger Boilerplate als Clean Architecture* — Kein separates JPA-Entity, keine Mapping-Schicht.
+  Pragmatischer Ansatz bei gleichwertiger Testbarkeit.
+* *CQRS-natürlich integriert* — Getrennte Primary Ports für Commands und Queries (DD-0004).
+* *Adapter austauschbar* — Persistenz (JPA → JDBC, → NoSQL) kann modulweise gewechselt werden,
+  ohne die Domain zu verändern.
+
+=== Negative Auswirkungen
+
+* *Konzeptuelle Lernkurve* — Das Port/Adapter-Konzept (Primary vs. Secondary, Driving vs. Driven)
+  muss verstanden werden. Geringer als bei Clean Architecture, aber vorhanden.
+* *JPA-Annotationen auf Domain-Objekten* — Technisch eine Framework-Abhängigkeit im Domain-Kern.
+  Pragmatisch akzeptiert, da der Testvorteil durch Repository-Interfaces gewährleistet ist.
+  Bei einer späteren Migration weg von JPA müssten die Annotationen entfernt werden.
+
+=== Maßnahmen
+
+* Modulstruktur (`internal/domain/`, `internal/application/`, `internal/port/`, `internal/adapter/`)
+  als Konvention für alle Module etablieren
+* `InMemoryXxxRepository`-Implementierungen für Fake-Ports bereitstellen (einmal pro Secondary Port)
+* Teststrategie umsetzen (<<teststrategie,Kapitel 8>>): 5 Teststufen von Domain bis E2E

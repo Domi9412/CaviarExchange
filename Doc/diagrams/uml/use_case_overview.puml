@@ -1,0 +1,95 @@
+@startuml overview
+title Use-Case-Übersicht (MVP)
+
+left to right direction
+
+actor "Explorer\n(Anonym)" as visitor
+actor "Guest" as guest
+actor "Buyer" as buyer
+actor "Seller" as seller
+actor "Business\nAdmin" as bizadmin
+actor "Admin" as admin
+
+rectangle "Caviar Exchange" {
+  ' -- Explorer --
+  usecase "Beschreibung der\nAnwendung einsehen" as UC_LANDING
+  usecase "Registrieren" as UC_REG
+
+  ' -- Guest-Funktionen --
+  usecase "Dashboard anzeigen" as UC_DASH
+  usecase "Markt einsehen\n(nur lesend)" as UC_MARKET_VIEW
+  note right of UC_MARKET_VIEW : Buy/Sell Orders,\nPreishistorie,\nHandelsvolumen
+  usecase "Persönliche Nutzerdaten\neinsehen / ändern" as UC_PROFILE
+  usecase "Business anlegen" as UC_BIZ_CREATE
+  usecase "Verification Center\naufrufen" as UC_VC_VIEW
+  note right of UC_VC_VIEW : Setzt voraus, dass der Guest einem Business zugeordnet ist
+  usecase "Dokumente hochladen\n/ verwalten" as UC_DOC_UPLOAD
+
+  ' -- Buyer-Funktionen (im Namen des Business) --
+  usecase "Buy Order\nerstellen & verwalten" as UC_BUY_ORDER
+  note right of UC_BUY_ORDER : Im Namen des Business.\nContracts werden zwischen 2\nBusinesses geschlossen.
+  usecase "Matchings anzeigen\n& interagieren" as UC_MATCH
+  usecase "Vergangene Trades\nanzeigen" as UC_TRADES
+  note right of UC_TRADES : Die Trades des Business.
+  usecase "Dokumente aus\nTrades erzeugen" as UC_TRADE_DOC
+  note right of UC_TRADE_DOC : Die Trades des Business.
+
+  ' -- Seller-Funktionen (im Namen des Business) --
+  usecase "Sell Order\nerstellen & verwalten" as UC_SELL_ORDER
+
+  ' -- Business-Admin-Funktionen --
+  usecase "Mitglieder\neinladen / entfernen" as UC_COMP_USERS
+  usecase "Business-Admin-Rechte\nverwalten" as UC_COMP_RIGHTS
+  usecase "Business-Daten\nverwalten" as UC_BIZ_DATA
+
+  ' -- Admin-Funktionen --
+  usecase "Neue Registrierungen\nvon Explorern prüfen" as UC_CHECK_REG
+  usecase "Basisdaten von Participants einsehen" as UC_ADMIN_PROFILE
+  usecase "Basisdaten von\nBusinesses einsehen" as UC_ADMIN_BIZ
+  usecase "Verifizierungslink\nverschicken" as UC_SEND_LINK
+  note right of UC_SEND_LINK : Explorer wird\ndadurch zum Guest.
+  usecase "Dokumente von\nBusiness einsehen" as UC_ADMIN_DOCS
+  usecase "Benutzer löschen" as UC_DELETE_USER
+  usecase "Business-Admin-Rechte\nvergeben (Notfall)" as UC_ADMIN_COMP
+}
+
+' -- Explorer --
+visitor --> UC_LANDING
+visitor --> UC_REG
+
+' -- Guest --
+guest --> UC_DASH
+guest --> UC_MARKET_VIEW
+guest --> UC_PROFILE
+guest --> UC_BIZ_CREATE
+guest --> UC_VC_VIEW
+guest --> UC_DOC_UPLOAD
+
+' -- Buyer (erbt Guest-Funktionen) --
+buyer --|> guest
+buyer --> UC_BUY_ORDER
+buyer --> UC_MATCH
+buyer --> UC_TRADES
+buyer --> UC_TRADE_DOC
+
+' -- Seller (erbt Buyer-Funktionen) --
+seller --|> buyer
+seller --> UC_SELL_ORDER
+
+' -- Business Admin (erbt Guest-Funktionen; Trading-Rechte gemäß Business-Verifizierungslevel) --
+bizadmin --|> guest
+bizadmin --> UC_COMP_USERS
+bizadmin --> UC_COMP_RIGHTS
+bizadmin --> UC_BIZ_DATA
+note bottom of bizadmin : Trading-Rechte\n(Buy/Sell Orders etc.)\ngemäß Verifizierungs-\nlevel des Business.
+
+' -- Admin --
+admin --> UC_CHECK_REG
+admin --> UC_ADMIN_PROFILE
+admin --> UC_ADMIN_BIZ
+admin --> UC_SEND_LINK
+admin --> UC_ADMIN_DOCS
+admin --> UC_DELETE_USER
+admin --> UC_ADMIN_COMP
+
+@enduml

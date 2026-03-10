@@ -1,0 +1,12 @@
+{
+  "recommendations": [
+    "asciidoctor.asciidoctor-vscode",
+    "jebbs.plantuml",
+    "structurizr.structurizr-dsl",
+    "redhat.vscode-yaml",
+    "editorconfig.editorconfig",
+    "ms-vscode.powershell",
+    "github.vscode-github-actions",
+    "anthropic.claude-code"
+  ]
+}

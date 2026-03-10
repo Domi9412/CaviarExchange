@@ -1,0 +1,126 @@
+= DD-0005: Technologiestrategie für die Web App
+:status: Akzeptiert
+:datum: 2026-02-28
+:verantwortlich: Architekt
+:tags: Web App, Frontend, React, State Management, Phase 2
+
+[cols="1,3"]
+|===
+| *Status* | *{status}*
+| *Datum* | *{datum}*
+| *Verantwortlich* | *{verantwortlich}*
+| *Tags* | *{tags}*
+|===
+
+== Kontext
+
+ADR-0004 legt fest, dass die Web App als eigenständige Anwendung entwickelt wird — getrennt von der Landing Page,
+vollständig hinter Authentifizierung, ohne SEO-Anforderung. Das Framework muss aus dem React-Ökosystem stammen,
+TypeScript ist Pflicht (Kapitel 2).
+
+Diese DD dokumentiert die konkrete Technologiewahl für die Web App und deren zentrale Bibliotheken.
+
+Die Web App hat ein klar definiertes Anforderungsprofil:
+
+* *Client-Side Rendering* — keine SSR-Anforderung, kein SEO (Kapitel 2, ADR-0004)
+* *Komplexes State Management* — Orders, Deals und Contracts durchlaufen Zustandsmaschinen;
+  Participants müssen über Zustandsänderungen in Echtzeit informiert werden (Kapitel 2)
+* *Echtzeit-Kanal* — WebSockets oder SSE für Benachrichtigungen (neue Matches, Deal-Bestätigungen)
+* *i18n von Anfang an* — Mehrsprachigkeit vorsehen, MVP nur Englisch (Kapitel 2)
+* *1-Personen-Team* — geringe Einstiegshürde, große Community, gute Dokumentation (Wartbarkeit, Prio 5)
+* *Open Source* — kein Budget für kommerzielle Lizenzen (Kapitel 2)
+
+== Entscheidung
+
+=== Meta-Framework / Build-Tool: Vite + React (SPA)
+
+Die Web App wird als klassische Single Page Application mit Vite als Build-Tool und React als UI-Bibliothek
+umgesetzt. Es wird kein Meta-Framework (Next.js, Remix) eingesetzt.
+
+Betrachtete Alternativen:
+
+* *Remix:* Stärken liegen im SSR/BFF-Pattern (Loader/Action-Paradigma). Für eine reine CSR-App erzeugt
+  das Framework unnötigen Overhead — dasselbe Argument, das ADR-0004 bereits gegen Next.js für die Web App
+  vorgebracht hat. Der Echtzeit-Kanal (WebSockets/SSE) liegt außerhalb des Remix-Paradigmas und erfordert
+  manuelle Integration.
+* *TanStack Start:* Moderner Ansatz mit explizitem CSR-Modus und starker Typ-Sicherheit. Zum Zeitpunkt
+  der Entscheidung (Q1 2026) v1.x stabil, aber deutlich jüngeres Ökosystem mit kleinerer Community.
+  Für ein 1-Personen-Team ohne Community-Safety-Net ein vermeidbares Risiko.
+
+Gründe für Vite + React:
+
+* *Direktes Fit auf CSR:* Kein SSR-Overhead, keine Hydration-Komplexität — genau was die Web App braucht.
+* *Maximale Framework-Freiheit:* Jede Bibliothek (Routing, State, i18n) wird gezielt gewählt und kann
+  unabhängig ersetzt werden — kein Meta-Framework-Lock-in.
+* *Größte Community im React-Ökosystem:* Vite ist de-facto Standard-Build-Tool, breite Dokumentation,
+  viele Beispiele, aktive Weiterentwicklung.
+* *Wartbarkeit (Prio 5):* Minimale Abstraktion, geringer Overhead — ein 1-Personen-Team kann schnell
+  orientiert arbeiten ohne Framework-spezifische Patterns zu erlernen.
+* *Konsistenz mit Landing Page:* Gleiche Komponentenbibliotheken und TypeScript-Patterns nutzbar.
+
+=== Routing: TanStack Router
+
+TanStack Router (v1.x stabil) als Routing-Lösung — type-safe, mit file-based Routing und
+stark typisierten Route-Parametern und Search-Parametern.
+
+Gründe:
+
+* Vollständige TypeScript-Integration — Route-Parameter und Search-Parameter sind typisiert
+* Kompatibel mit TanStack Query (gemeinsames Loader-Konzept optional nutzbar)
+* React Router wäre eine valide Alternative, bietet aber schwächere Typ-Sicherheit
+
+=== Server State: TanStack Query
+
+TanStack Query (v5.x) für alle asynchronen Server-Interaktionen (REST-Calls, Caching,
+Lade- und Fehlerzustände, Hintergrund-Refetching).
+
+Gründe:
+
+* Industrie-Standard für Server State in React-Apps
+* Reduziert manuelles State-Handling für API-Calls erheblich
+* Ergänzt TanStack Router synergetisch
+
+=== Client State: Zustand
+
+Zustand für globalen UI-State, der nicht vom Server kommt (z.{nbsp}B. UI-Präferenzen,
+WebSocket-Verbindungsstatus, temporäre Zwischenzustände in mehrstufigen Workflows).
+
+Gründe:
+
+* Minimales Boilerplate — eine einfache Store-Funktion, kein Redux-Overhead
+* Gut geeignet für ein 1-Personen-Team
+* Bewusst klein gehalten: Server State gehört in TanStack Query, nicht in Zustand
+
+=== Internationalisierung: i18next + react-i18next
+
+i18next mit react-i18next für Mehrsprachigkeit.
+
+Gründe:
+
+* Industrie-Standard, umfangreiche Dokumentation
+* Unterstützt Namespaces (Trennung von Übersetzungen nach Feature-Bereich)
+* TypeScript-Typisierung für Übersetzungsschlüssel verfügbar (i18next-typescript)
+* Konsistent mit dem i18n-Ansatz im gesamten React-Ökosystem
+
+=== Echtzeit-Kanal: Noch offen
+
+Die konkrete Bibliothek für WebSockets oder SSE wird entschieden, sobald das Backend-Protokoll
+(Spring Boot WebSocket mit STOMP, raw WebSocket oder SSE) festgelegt ist. Der Vite+React-Stack
+erzeugt keine Friction für diese Entscheidung — alle gängigen Ansätze sind direkt integrierbar.
+
+== Richtlinien / Auswirkungen
+
+* *CSR-only:* Kein SSR, keine Server Components, keine Hydration. Die Web App wird vollständig
+  im Browser gerendert.
+* *TypeScript ist Pflicht* für alle Komponenten, Stores, Router-Konfigurationen und API-Typen
+  (Kapitel 2).
+* *Server State in TanStack Query, Client State in Zustand* — keine Vermischung. Zustand wird
+  nicht für API-Daten verwendet.
+* *i18n von Anfang an:* Alle sichtbaren Strings über i18next-Keys — kein Hard-coding von Text
+  im JSX, auch im MVP.
+* *UI-Komponentenbibliothek:* Noch offen — separate Entscheidung bei Projektstart.
+* *Echtzeit-Bibliothek:* Wird als separates DD dokumentiert, sobald das Backend-Protokoll
+  (WebSocket/SSE) entschieden ist.
+* *Monorepo-Integration:* Die Web App lebt unter `apps/webapp/` im Monorepo (ADR-0003, ADR-0004).
+  Gemeinsame TypeScript-Typen und Design-Tokens werden als Workspace-Pakete unter `packages/`
+  gepflegt, sobald signifikante Überschneidungen mit der Landing Page entstehen.

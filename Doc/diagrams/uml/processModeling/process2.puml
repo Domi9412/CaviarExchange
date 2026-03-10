@@ -1,0 +1,66 @@
+@startuml process2
+title 🌿 Prozess 2 – Business-Verifizierung (KYB/KYC + Compliance)
+
+skinparam shadowing false
+skinparam roundcorner 14
+skinparam activity {
+  BackgroundColor #E8F0FE
+  BorderColor #2C65A8
+}
+skinparam note {
+  BackgroundColor #FFF7CC
+  BorderColor #E0B000
+}
+skinparam swimlane {
+  BorderColor #999999
+}
+
+|Participant|
+start
+:Account im eingeschränkten Zustand;
+note right
+- Keine Handelsfunktionen
+- Keine Sell Orders/Transaktionen
+end note
+:Unternehmensdaten eingeben (KYB);
+note right
+- Firma anlegen
+- Stammdaten: Name, Rechtsform, Sitz
+- Registrierungsdaten: Handelsregister, Steuer-/USt-ID
+- Kommunikations-/Rechnungsdaten
+end note
+:Vertretungsberechtigten Ansprechpartner angeben (KYC);
+note right
+- Name, Rolle, Kontaktdaten
+- Nachweis Personalien (ID, ggf. Vollmacht)
+end note
+:Dokumente im Verification Center hochladen;
+note right
+- Gewerbenachweis, CITES, Zertifikate etc.
+- Status: "eingereicht / in Prüfung"
+end note
+
+|Admin / Support / Compliance|
+:Dokumente prüfen und Eingaben kontrollieren;
+
+if (Dokumente vollständig?) then (✅ Ja)
+  if (Prüfer stimmt zu?) then (✅ Ja)
+    |Plattform / System|
+    :Participant freischalten für Rolle;
+    :Status = verifiziert/handelbar;
+  else (❌ Ablehnen)
+    |Plattform / System|
+    :Participant benachrichtigen, Account wird gelöscht;
+    stop
+  endif
+else (❌ Nachforderungen)
+  |Plattform / System|
+  :Participant auffordern, fehlende Dokumente hochzuladen;
+  |Participant|
+  :Dokumente nachreichen;
+  :Status = "eingereicht / in Prüfung";
+  ->|Admin / Support / Compliance|
+endif
+
+stop
+@enduml

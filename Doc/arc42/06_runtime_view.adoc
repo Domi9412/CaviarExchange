@@ -1,0 +1,1058 @@
+include::../styles/attributes.adoc[]
+
+[[section-runtime-view]]
+== Laufzeitsicht
+
+ToDo
+
+
+
+=== Prozess 1 – Registrierung & Freischaltung durch Admin
+:toc:
+:toc-title: Inhaltsverzeichnis
+:icons: font
+
+==== Beschreibung
+Der Prozess dient der Nutzerregistrierung und der manuellen Freischaltung durch den Admin.
+Ziel ist, dass ausschließlich geprüfte B2B-Participants die Plattform als Guest nutzen können.
+
+==== Voraussetzungen
+Keine.
+
+==== Ablauf
+
+===== Phase 1: Registrierung
+1. Participant startet auf der Registrierungsseite.
+2. Participant gibt Basisdaten ein:
+   * Name
+   * geschäftliche E-Mail
+   * Passwort
+   * Herkunft
+3. Participant sendet die Registrierung ab:
+   * Konto wird als ausstehende Registrierungsanfrage angelegt
+   * Kein Login möglich bis zur Admin-Freischaltung
+
+===== Phase 2: Prüfung durch Admin
+1. Admin sieht die ausstehende Registrierungsanfrage im Admin-Bereich.
+2. Admin prüft die eingegebenen Basisdaten.
+3. Admin entscheidet:
+   * Freischalten → Explorer wird zum Guest ernannt
+   * Ablehnen → Registrierungsanfrage wird abgewiesen
+
+===== Phase 3: Anmeldung (Guest-Zugriff)
+1. Freigeschalteter Participant kann sich anmelden.
+2. Participant sieht als Guest:
+   * Lesenden Zugriff auf den Markt (Buy/Sell Orders, Preishistorie)
+   * Verification Center (Dokumente für sein Business hochladen)
+   * Erklärung des weiteren Verifizierungsprozesses
+
+==== Anforderungen
+* Registrierungsanfragen, Freischaltungen und Ablehnungen müssen systemseitig protokolliert werden.
+* Freischaltungslogik muss transaktionssicher sein.
+
+[plantuml,format=svg]
+....
+@startuml verification
+title Prozess 1 – Registrierung & Freischaltung durch Admin
+
+skinparam shadowing false
+skinparam roundcorner 14
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam activity {
+  BackgroundColor #E8F0FE
+  BorderColor #2C65A8
+}
+skinparam note {
+  BackgroundColor #FFF7CC
+  BorderColor #E0B000
+}
+skinparam swimlane {
+  BorderColor #999999
+}
+
+|Participant|
+start
+:Registrierungsseite öffnen;
+:Basisdaten eingeben;
+note right
+- Name, geschäftliche E-Mail, Passwort, Herkunft
+end note
+:Registrierung absenden;
+
+|Plattform / System|
+:Registrierungsanfrage anlegen (ausstehend);
+
+|Admin|
+:Ausstehende Registrierungsanfragen\nim Admin-Bereich einsehen;
+:Basisdaten prüfen;
+if (Freischalten?) then (✅ Ja)
+  :Explorer zum Guest ernennen;
+else (❌ Nein)
+  :Registrierungsanfrage ablehnen;
+  stop
+endif
+
+|Participant|
+:Anmelden (Guest-Zugriff);
+note right
+- Lesezugriff auf den Markt
+- Verification Center (Dokumente hochladen)
+- Erklärung des weiteren Verifizierungsprozesses
+end note
+
+stop
+@enduml
+....
+
+
+
+=== Prozess 2 – Business-Verifizierung (KYB/KYC + Compliance)
+:toc:
+:toc-title: Inhaltsverzeichnis
+:icons: font
+
+==== Beschreibung
+Der Prozess dient der eindeutigen Zuordnung eines Participants zu einem Businesspartner.
+Ziel: Sicherstellen, dass der Participant die notwendigen Nachweise vorlegen kann, um Transaktionen durchführen zu können.
+Schwerpunkte: Vertrauen, Rechtssicherheit und Datenqualität.
+
+==== Voraussetzungen
+* Participant hat Prozess 1 „Registrierung & Mail-Verifizierung" abgeschlossen.
+* Participant befindet sich im „Guest"-Zustand.
+
+==== Ablauf
+
+===== Phase 1: Eingeschränkter Account
+1. Nutzer-Account befindet sich im eingeschränkten Zustand:
+   * Keine Handelsfunktionen
+   * Keine Sell Orders
+   * Keine Transaktionen
+
+===== Phase 2: Eingabe Unternehmensdaten (KYB)
+1. Participant legt Firma an.
+2. Eingabemaske 1 – Stammdaten:
+   * Firmenname, Rechtsform, Sitz
+   * Registrierungsdaten: Handelsregister, Gewerberegister, Steuer-/USt-ID
+   * Kommunikations- und Rechnungsdaten
+3. Eingabemaske 2 – Vertretungsberechtigter Ansprechpartner (KYC):
+   * Name, Rolle im Unternehmen, geschäftliche Kontaktdaten
+   * Hochladen von Nachweisen der Personalien (z. B. Ausweisdokument)
+   * Nachweis der Vertretungsberechtigung (z. B. Geschäftsführer im Register, Vollmacht)
+4. Hinweis auf Verification Center:
+   * Schwerpunkt: Gewerbenachweis (äquivalente Dokumente je nach Land)
+5. Statuswechsel:
+   * „eingereicht / in Prüfung“ im Verification Center einsehbar
+
+===== Phase 3: Unterscheidung Prüfung nach Rolle
+1. Seller:
+   * Fähigkeit nachweisen, rechtskonform zu handeln
+   * Produkte mit nachvollziehbarer Qualität liefern
+   * Beispielhafte Dokumente: Herstellerlizenzen, Import-/Exportberechtigungen, Lebensmittelsicherheitszertifikate, Laborberichte, ggf. CITES-Dokumentation
+   * Unterscheidung:
+     - Seller: Standard-Seller Nachweise
+     - Manufacturer: zusätzliche Herstellernachweise
+2. Buyer:
+   * Nur Business-Legitimation und Ansprechpartner erforderlich
+   * Seller-Funktionen gesperrt bis Verifizierung abgeschlossen
+
+===== Phase 4: Prüfung durch Admin/Support/Compliance
+1. Alle Dokumente und Eingaben werden geprüft.
+2. Voraussetzung: Alle erforderlichen Daten müssen vollständig eingegeben sein.
+
+===== Phase 5: Entscheidung
+1. Prüfer wählt eine der Optionen:
+   * Zustimmen → Participant wird als Buyer bzw. Seller freigeschaltet
+   * Ablehnen → Participant wird per Mail benachrichtigt, Account wird gelöscht
+   * Nachforderungen → Participant wird aufgefordert, fehlende oder ergänzende Dokumente hochzuladen
+     * Ablehnungsgrund wird dem Participant mitgeteilt
+     * Nachbesserung → Durchlauf des Prozesses erneut ab Phase 3
+
+===== Phase 6: Abschluss der Verifizierung
+1. Statuswechsel: „verifiziert/handelbar"
+2. Participant darf Orders platzieren
+
+==== Anforderungen
+* Erstellung eines **Verification Centers**:
+  - Dokumente hochladen mit Ablaufdatum
+  - Ablauf abgelaufener Dokumente → Rückstufung in Guest-Zustand
+* Unvollständige Schritte klar sichtbar
+* Dokumente nur kategorisiert hochladen (Gewerbenachweis, CITES, Zertifikate, …)
+* Fehlende oder abgelaufene Nachweise → Rückschritt der Berechtigungen
+* Vollständige Nachverfolgung aller Schritte für Review-Prozess
+* Berechtigungen und hochgeladene Dokumente sollen Ablaufdatum und Warnungen berücksichtigen
+
+[plantuml,format=svg]
+....
+@startuml
+title Prozess 2 – Business-Verifizierung (KYB/KYC + Compliance)
+
+skinparam shadowing false
+skinparam roundcorner 14
+skinparam activity {
+  BackgroundColor #E8F0FE
+  BorderColor #2C65A8
+}
+skinparam note {
+  BackgroundColor #FFF7CC
+  BorderColor #E0B000
+}
+skinparam swimlane {
+  BorderColor #999999
+}
+
+|Participant|
+start
+:Account im eingeschränkten Zustand;
+note right
+- Keine Handelsfunktionen
+- Keine Sell Orders/Transaktionen
+end note
+:Unternehmensdaten eingeben (KYB);
+note right
+- Firma anlegen
+- Stammdaten: Name, Rechtsform, Sitz
+- Registrierungsdaten: Handelsregister, Steuer-/USt-ID
+- Kommunikations-/Rechnungsdaten
+end note
+:Vertretungsberechtigten Ansprechpartner angeben (KYC);
+note right
+- Name, Rolle, Kontaktdaten
+- Nachweis Personalien (ID, ggf. Vollmacht)
+end note
+:Dokumente im Verification Center hochladen;
+note right
+- Gewerbenachweis, CITES, Zertifikate etc.
+- Status: "eingereicht / in Prüfung"
+end note
+
+|Admin / Support / Compliance|
+:Dokumente prüfen und Eingaben kontrollieren;
+
+if (Dokumente vollständig?) then (✅ Ja)
+  if (Prüfer stimmt zu?) then (✅ Ja)
+    |Plattform / System|
+    :Participant freischalten für Rolle;
+    :Status = verifiziert/handelbar;
+  else (❌ Ablehnen)
+    |Plattform / System|
+    :Participant benachrichtigen, Account wird gelöscht;
+    stop
+  endif
+else (❌ Nachforderungen)
+  |Plattform / System|
+  :Participant auffordern, fehlende Dokumente hochzuladen;
+  |Participant|
+  :Dokumente nachreichen;
+  :Status = "eingereicht / in Prüfung";
+  ->|Admin / Support / Compliance|
+endif
+
+stop
+@enduml
+....
+
+=== Prozess 3 – Angebotsanlage (Sell Order) durch Seller/Manufacturer
+:toc:
+:toc-title: Inhaltsverzeichnis
+:icons: font
+
+==== Beschreibung
+Der Prozess beschreibt, wie ein Participant eine Sell Order auf der Plattform erstellen kann.
+Ziel: Sell Orders strukturiert, regelbasiert und compliance-konform anzulegen.
+
+==== Voraussetzungen
+* Prozess 1 & 2 erfolgreich abgeschlossen
+* Unternehmen ist als Business verifiziert
+* Vertretungsberechtigter Ansprechpartner legitimiert
+* Account besitzt Berechtigung entsprechend seiner Rolle
+
+==== Ablauf
+
+===== Phase 1: Angebotsstart
+1. Participant will eine neue Sell Order auf der Plattform erstellen
+   * Systemseitig wird ein neues Angebotsobjekt erstellt
+   * Status: „Entwurf“
+
+===== Phase 2: Entwurfsphase
+1. Sell Order befindet sich im Status „Entwurf"
+2. Einpflegen allgemeiner Produktinformationen:
+   * Störart (z. B. Beluga, Imperial, Ossetra, Royal Black)
+   * Haltbarkeit
+   * CITES-Kategorie
+   * Herkunftsland (ableitbar durch CITES)
+3. Einpflegen spezifischer Produktinformationen:
+   * Qualitätseinstufung
+   * Verarbeitung
+   * Verpackungsform
+   * Verkaufseinheit
+   * Verfügbare Gesamtmenge
+   * Mögliche Mindestabnahmemengen
+   * Teillieferungen zulässig/unzulässig
+4. Prüfung des Ablaufdatums:
+   * Deaktivierung der Sell Order, falls Haltbarkeitsdatum überschritten
+
+===== Phase 3: Preislogik
+1. Participant legt die Preislogik fest:
+   * Fixer Preis
+   * Variabler Preis (zukünftig dynamische Preise)
+2. Prüfung, ob alle relevanten Informationen für die Sell Order vorliegen:
+   * Wenn nicht → Status bleibt „Entwurf“
+   * Feedback an Participant + Call-to-Action
+   * Maximal 5 Entwürfe pro Participant
+
+===== Phase 4: Veröffentlichung
+1. Veröffentlichung der Sell Order
+   * Status: „aktiv“
+2. Lebenszyklus der Sell Order:
+   * Nachträglich veränderbar, pausierbar oder stornierbar
+
+==== Anforderungen
+* Sell Order im Entwurf nur für den Participant sichtbar
+* Produktinformationen (allgemein & spezifisch) müssen plausibel sein, da sie entscheidend für Reservierung, Matching und Deal-Logik sind
+* Haltbarkeitsdatum (MHD) muss verpflichtend eingetragen werden → Seller verpflichtet sich, Ware bis dahin haltbar zu liefern
+* Preislogik darf nicht als Freitext definiert werden
+* Unternehmensnachweise des Sellers müssen der Sell Order zugeordnet werden
+
+[plantuml,format=svg]
+....
+@startuml
+title Prozess 3 – Angebotsanlage durch Seller/Manufacturer
+
+skinparam shadowing false
+skinparam roundcorner 14
+skinparam activity {
+  BackgroundColor #E8F0FE
+  BorderColor #2C65A8
+}
+skinparam note {
+  BackgroundColor #FFF7CC
+  BorderColor #E0B000
+}
+skinparam swimlane {
+  BorderColor #999999
+}
+
+|Participant|
+start
+:Neue Sell Order erstellen;
+note right
+- System legt Angebotsobjekt an
+- Status: "Entwurf"
+end note
+:Allgemeine Produktinformationen einpflegen;
+note right
+- Störart (Beluga, Imperial, Ossetra, Royal Black)
+- Haltbarkeit
+- CITES-Kategorie
+- Herkunftsland (ableitbar durch CITES)
+end note
+:Spezifische Produktinformationen einpflegen;
+note right
+- Qualität, Verarbeitung, Verpackung, Verkaufseinheit
+- Verfügbare Gesamtmenge
+- Mindestabnahme, Teillieferungen
+end note
+:Preislogik festlegen;
+note right
+- Fixer Preis oder variabler Preis
+end note
+
+|Plattform / System|
+if (Alle Pflichtfelder ausgefüllt?) then (✅ Ja)
+  :Sell Order veröffentlichen;
+  :Status = "aktiv";
+  stop
+else (❌ Nein)
+  |Participant|
+  :Feedback erhalten;
+  note right
+  - Status bleibt "Entwurf"
+  - Maximal 5 Entwürfe pro Participant
+  end note
+  :Daten nachbessern;
+  ->|Plattform / System|
+endif
+
+|Participant|
+:Sell Order nachträglich ändern / pausieren / stornieren;
+
+stop
+@enduml
+....
+
+=== Prozess 4 – Buy Order und Buyer-Interaktion
+:toc:
+:toc-title: Inhaltsverzeichnis
+:icons: font
+
+==== Beschreibung
+Der Prozess bildet die Nachfrage formal ab, damit Matching, Dealabschluss und Zero-Waste-Logik durchgeführt werden können.
+Erfasst Kaufabsicht, Zeitdruck, Preisbereitschaft und Bedingungen des Buyers.
+
+==== Voraussetzungen
+* Prozess 1 & 2 erfolgreich abgeschlossen
+* Unternehmen als Business verifiziert
+* Vertretungsberechtigter Ansprechpartner legitimiert
+* Account besitzt Berechtigung entsprechend seiner Rolle
+
+==== Ablauf
+
+===== Phase 1: Interaktion mit existierender Sell Order
+1. Participant interagiert mit einer existierenden Sell Order
+2. Participant legt seine Bedingungen fest
+
+===== Phase 2: Eigenständige Buy Order
+1. Participant erstellt eigene Buy Order
+2. Abfrage der Informationen zur Buy Order:
+   * Produktkategorie, Produktart, Qualitätsniveau
+   * Herkunftspräferenzen, No-Go Kriterien
+   * Verpackungs-/Einheitserwartung, gewünschte Menge
+   * Belieferungsdatum / Dringlichkeit
+   * Liefer-/Abholort
+   * Incoterms / Delivery Terms, Teilmengenkauf
+3. Buyer legt Preislogik fest:
+   * Fester Zielpreis → Match nur unter diesem Preis
+   * Preisrange → Match innerhalb definierter Spanne
+
+===== Phase 3: Registrierung der Buy Order
+1. Statuswechsel: „Entwurf“ → „Aktiv“
+2. Lebensdauer der Buy Order hinterlegen (z. B. 14 Tage → Löschen danach)
+3. Plattform unterscheidet zwischen sichtbarer und unsichtbarer Buy Order
+
+===== Phase 4: Matching & Deal-Intent
+1. Matching der Buy Order mit existierenden Sell Orders unter Berücksichtigung der Parameter
+2. Wiederholtes Matching → kontinuierliche Ergebnislieferung
+3. Überarbeitung, Pausieren oder Löschen der Buy Order jederzeit möglich
+4. Aus konkreter Sell Order → Deal-Intent oder Match-Vorschläge generieren
+
+==== Anforderungen
+* In Zukunft: „Direkt kaufen“ Option
+* Pflicht- und optionale Felder in Eingabemaske, begrenzter Freitext möglich
+* Preisfelder eindeutig, Einheit €/kg
+* Lieferfenster oder „Lieferung bis Datum X“ obligatorisch
+* Buy Order beinhaltet: Was, wie viel, unter welchen Bedingungen
+* RFQ-Funktion später möglich
+* Zwei Buyers parallel → Sperrlogik beachten
+* Nur verifizierte und zertifizierte Seller/Buyer dürfen handeln
+
+[plantuml,format=svg]
+....
+@startuml
+title Prozess 4 – Buy Order und Buyer-Interaktion
+
+skinparam shadowing false
+skinparam roundcorner 14
+skinparam activity {
+  BackgroundColor #E8F0FE
+  BorderColor #2C65A8
+}
+skinparam note {
+  BackgroundColor #FFF7CC
+  BorderColor #E0B000
+}
+skinparam swimlane {
+  BorderColor #999999
+}
+
+|Participant|
+start
+:Interaktion mit existierender Sell Order?;
+if (Bestehende Sell Order?) then (Ja)
+  :Bedingungen festlegen;
+else (Nein)
+  :Neue Buy Order erstellen;
+  :Produktinformationen eingeben;
+  note right
+  - Kategorie, Art, Qualität, Herkunft
+  - Verpackung, Menge, Teilmengen
+  - Lieferort, Abholort
+  - Lieferfenster / Dringlichkeit
+  end note
+  :Preislogik festlegen;
+  note right
+  - Fester Zielpreis oder Preisrange
+  end note
+endif
+
+|Plattform / System|
+:Buy Order registrieren;
+note right
+- Status "Entwurf" → "Aktiv"
+- Lebensdauer (z. B. 14 Tage)
+- Sichtbarkeit: sichtbar / unsichtbar
+end note
+
+|Plattform / System|
+:Matching mit existierenden Sell Orders;
+:Match-Ergebnisse liefern;
+
+|Participant|
+:Buy Order überarbeiten / pausieren / löschen;
+
+|Plattform / System|
+:Deal-Intent erzeugen / Match-Vorschläge generieren;
+
+stop
+@enduml
+....
+
+=== Prozess 5 – Matching von Buy Orders und Sell Orders
+:toc:
+:toc-title: Inhaltsverzeichnis
+:icons: font
+
+==== Beschreibung
+Ziel des Prozesses ist es, Angebot und Nachfrage nicht nur zu listen,
+sondern über einen fairen, nachvollziehbaren und skalierbaren Mechanismus
+zusammenzuführen.
+
+Das Matching liefert strukturierte Empfehlungen und bereitet Deal-Intents vor.
+Ein besonderer Fokus liegt auf Zeit, Haltbarkeit und Zero-Waste-Logik.
+
+==== Voraussetzungen
+* Prozess 1 & 2 erfolgreich abgeschlossen
+* Unternehmen ist als Business verifiziert
+* Account besitzt rollenbasierte Berechtigungen
+* Mindestens eine Sell Order (Prozess 3) oder Buy Order (Prozess 4) existiert
+
+==== Ablauf
+
+===== Phase 1: Vergleich & Vorfilter
+1. System vergleicht existierende Buy Orders und Sell Orders
+2. Prüfung harter Kriterien (Muss-Kriterien):
+   * Verifizierungsstatus beider Parteien
+   * Rollenkompatibilität (Buyer / Seller)
+   * Produktspezifikation
+   * Lieferbedingungen
+   * Verfügbare Menge
+   * Compliance-Voraussetzungen
+3. Wenn ein hartes Kriterium nicht erfüllt ist:
+   * Kein Match wird angeboten
+
+===== Phase 2: Bewertung weicher Faktoren
+1. Bewertung optionaler Faktoren:
+   * Preisnähe zur Buy-Order-Preislogik
+   * Herkunftspräferenzen
+   * Verpackungs- und Einheitserwartungen
+   * Seller-Reputation
+   * Liefergeschwindigkeit
+   * Historie erfolgreicher Deals
+   * Qualitätsstufen
+
+===== Phase 3: Gewichtung & Priorisierung
+1. Gewichtung aller Match-Kandidaten mit erklärbarer Begründung
+2. Zeitdimension als zentrales Kriterium:
+   * Sell Orders mit kürzerer Resthaltbarkeit haben Priorität
+3. Regeln:
+   * Multi-Order-Splits sind nicht erlaubt
+   * Split-Strategien können zukünftig ergänzt werden
+
+===== Phase 4: Reservierung
+1. Temporäre Reservierung auf Basis eines Zeitstempels
+   * Vorschlag: 15 Minuten Blockierung
+2. Einfrieren der reservierten Mengen
+3. Maximal eine aktive Reservierung pro Order (konfigurierbar)
+
+===== Phase 5: Ergebnis
+1. Strukturierte Match-Ergebnisse werden erzeugt
+2. Status: „Matching durchgeführt“
+3. Ergebnisse dienen als Grundlage für:
+   * Deal-Intent
+   * Prozess 6 (Deal-Phase)
+
+==== Anforderungen
+* Wenn ein hartes Kriterium nicht erfüllt ist, darf kein Match angeboten werden
+* Buyer und Seller müssen das Matching nachvollziehen können
+* Zeit ist der zentrale Faktor:
+  „Jede Sell Order hat eine Resthaltbarkeit,
+   jede Buy Order eine Dringlichkeit"
+* Schutz vor Manipulation
+* Snapshot-Mechanismus zur Nachvollziehbarkeit
+* Reaktion auf Teilmengenverkäufe und Änderungen
+* Sperrlogik bei häufiger Reservierung ohne Abschluss
+
+[plantuml,format=svg]
+....
+@startuml
+title Prozess 5 - Matching von Buy Orders und Sell Orders
+
+|Buyer / Seller|
+start
+:Buy Order oder\nSell Order vorhanden;
+
+|Plattform|
+:Vergleich Buy Orders\nund Sell Orders;
+
+:Prüfung harter Kriterien;
+note right
+Verifizierungsstatus
+Rollen
+Produktspezifikation
+Lieferbedingungen
+Menge
+Compliance
+end note
+
+if (Alle harten Kriterien\n erfüllt?) then (Ja)
+
+  :Bewertung weicher Faktoren;
+  note right
+  Preisnähe
+  Herkunft
+  Verpackung
+  Reputation
+  Liefergeschwindigkeit
+  Deal-Historie
+  end note
+
+  :Gewichtung und Priorisierung;
+  note right
+  Zeitdimension
+  Kurze Resthaltbarkeit priorisiert
+  Keine Multi-Order-Splits
+  end note
+
+  :Reservierung erstellen;
+  note right
+  Zeitstempel
+  z. B. 15 Minuten
+  Menge einfrieren
+  end note
+
+  :Matching-Ergebnis erzeugen;
+  :Status MATCHING DURCHGEFUEHRT;
+
+else (Nein)
+
+  :Kein Match anbieten;
+
+endif
+
+|Buyer / Seller|
+:Matching-Ergebnis einsehen;
+
+stop
+@enduml
+....
+
+=== Prozess 6 – Deal-Phase, verbindlicher Abschluss und Schutzmechanismen
+:toc:
+:toc-title: Inhaltsverzeichnis
+:icons: font
+
+==== Ziel des Prozesses
+Der Prozess markiert den Übergang vom unverbindlichen Matching zur
+verbindlichen Transaktion.
+Die Plattform agiert ab diesem Punkt nicht mehr nur als Marktplatz,
+sondern als Vertrags- und Abwicklungsinstanz.
+
+Erst in diesem Prozess entstehen **rechtlich und operativ verbindliche
+Verpflichtungen** zwischen Buyer und Seller.
+
+==== Voraussetzungen
+* Prozess 1 – Registrierung und Mail-Verifizierung abgeschlossen
+* Prozess 2 – Business-Verifizierung erfolgreich
+* Mindestens eine Sell Order (Prozess 3) oder Buy Order (Prozess 4) vorhanden
+* Prozess 5 – Matching erfolgreich durchgeführt
+
+==== Beteiligte Rollen
+* Buyer
+* Seller
+* Plattform (Deal- & Statusverwaltung)
+
+==== Prozessablauf
+
+===== Phase 1: Deal-Initiierung
+1. Buyer nimmt ein Matching-Ergebnis an
+   *oder* startet aus einer konkreten Sell Order heraus eine Kaufabsicht
+2. Die Plattform erzeugt systemseitig einen Deal Draft
+
+===== Phase 2: Deal Draft (Status: In Progress)
+Der Deal Draft enthält einen **unveränderlichen Snapshot** aller relevanten
+Parameter:
+
+* Produkt- und Qualitätsparameter
+* Menge und Einheit
+* Preislogik
+* Lieferbedingungen
+* Regelung zu Teillieferungen
+* Lieferzeitfenster
+* Compliance-Zuordnungen (z. B. CITES)
+* Eindeutige Zuordnung von Buyer und Seller
+
+Sichtbarkeit:
+* Der Deal ist ausschließlich für Buyer und Seller sichtbar
+* Keine Einsicht für andere Marktteilnehmer
+
+===== Phase 3: Prüf- und Anpassungsphase
+1. Buyer und Seller prüfen alle Deal-Parameter
+2. Anpassungsphase („Ping-Pong“) zwischen den Parteien
+3. Alle Änderungen werden systemseitig versioniert und protokolliert
+4. Statuswechsel: *Commitment*
+
+Hinweis:
+Zukünftig kann zwischen verhandelbaren und nicht verhandelbaren Parametern
+unterschieden werden.
+
+===== Phase 4: Bestätigung durch beide Parteien
+1. Buyer bestätigt die finalen Parameter
+2. Seller bestätigt die finalen Parameter
+3. Statuswechsel: *Deal fix*
+
+Ab diesem Zeitpunkt:
+* Die vereinbarten Parameter sind verbindlich
+* Änderungen sind nicht mehr möglich
+
+===== Phase 5: Abschluss & Übergabe an Abwicklung
+1. Statuswechsel: *confirmed*
+2. Das Deals-Modul erzeugt über den `ContractService` einen verbindlichen Contract
+   im Contracts-Modul. Der ContractSnapshot friert die vereinbarten Konditionen und
+   Business-Daten unveränderlich ein.
+3. Verpflichtungen werden wirksam:
+   * Buyer bestätigt verbindlich die Kaufabsicht
+   * Seller bestätigt verbindlich die Lieferverpflichtung
+4. Der Contract wird an Prozess 7 (Fulfillment & Acceptance) übergeben
+
+==== Schutz- und Vertrauensmechanismen
+* Unveränderlicher ContractSnapshot aller Deal-Parameter
+* Vollständige Nachvollziehbarkeit aller Änderungen
+* Klare Statusmaschine mit Übergabepunkt
+* Deal besitzt eine definierte Gültigkeitsdauer
+* Compliance-Dokumente sind dem Deal eindeutig zugeordnet
+
+==== Ausnahme- und Abbruchlogik
+* Deal Draft kann automatisch gelöscht werden, wenn:
+  * keine Einigung innerhalb der Gültigkeitsdauer erfolgt
+* In diesem Fall:
+  * Buy Orders und Sell Orders müssen neu erstellt werden
+* Prozesse für Nicht-Lieferung und Eskalationen werden in Folgeprozessen
+  (insbesondere Prozess 7) behandelt
+
+==== Ergebnis
+* Deal befindet sich im Status *confirmed*
+* Verbindliche Grundlage für Fulfillment, Dispute-Handling und Abrechnung
+* Übergang zu Prozess 7 – Fulfillment & Acceptance
+
+[plantuml,format=svg]
+....
+@startuml
+title Prozess 6 - Deal-Phase und verbindlicher Abschluss
+
+|Buyer|
+start
+:Matching-Ergebnis annehmen\noder Kaufabsicht aus Sell Order starten;
+
+|Plattform|
+:Deal Draft erzeugen;
+note right
+Status: In Progress
+
+Snapshot:
+- Produkt- und Qualitaetsparameter
+- Menge, Einheit
+- Preislogik
+- Lieferbedingungen
+- Teillieferungsregel
+- Lieferzeitfenster
+- Compliance (z. B. CITES)
+
+Buyer und Seller eindeutig zugeordnet
+end note
+
+|Buyer|
+:Deal-Parameter pruefen;
+
+|Seller|
+:Deal-Parameter pruefen;
+
+|Plattform|
+:Anpassungsphase ermoeglichen;
+note right
+Ping-Pong zwischen Buyer und Seller
+Alle Aenderungen werden getrackt
+end note
+:Status = Commitment;
+
+|Buyer|
+:Deal bestaetigen;
+
+|Seller|
+:Deal bestaetigen;
+
+|Plattform|
+:Status = Deal fix;
+
+:Deal abschliessen;
+note right
+Statuswechsel:
+confirmed
+
+Verpflichtungen:
+Buyer -> Kaufabsicht bestaetigt
+Seller -> Lieferverpflichtung bestaetigt
+end note
+
+:Deal an Abwicklung uebergeben;
+
+stop
+@enduml
+....
+
+=== Prozess 7 – Fulfillment & Acceptance
+:toc:
+:toc-title: Inhaltsverzeichnis
+:icons: font
+
+==== Ziel des Prozesses
+Prozess 7 beschreibt die operative Abwicklung eines bestätigten Deals –
+von der Versandvorbereitung über Lieferung bis zur Abnahme (Acceptance)
+oder Streitfallbehandlung.
+
+Der Prozess stellt sicher, dass:
+* Lieferungen strukturiert abgewickelt werden
+* Verantwortlichkeiten eindeutig sind
+* Verderb, Fristen und Compliance berücksichtigt werden
+* ein fairer Abschluss (auch bei Problemen) möglich ist
+
+==== Startbedingung
+* Contract wurde im Contracts-Modul erzeugt (aus Prozess 6 oder zukünftig aus einer Auktion, F9)
+
+==== Beteiligte Rollen
+* Seller
+* Buyer
+* Plattform (Fulfillment-, Status- & Fristensteuerung)
+* Optional: Support / Compliance / Admin
+
+==== Phase A – Initialisierung & Strukturierung
+
+===== Fulfillment-Kontext erzeugen
+* ContractSnapshot des bestätigten Contracts liegt vor
+* Ergänzung operativer Fulfillment-Felder:
+  ** Versandart
+  ** Lieferfenster
+  ** Haltbarkeit / Kühlkettenanforderungen
+  ** Acceptance-Frist
+  ** Dokumentencontainer (Liefer- & Compliance-Dokumente)
+
+===== Strukturentscheidung
+* Entscheidung zwischen:
+  ** Single Fulfillment
+  ** Multiple Liefer-Linien (Partial Fulfillment)
+
+Falls Multiple Liefer-Linien:
+* Initialisierung separater Liefer-Linien
+* Jede Liefer-Linie erhält:
+  ** eigenen Statusautomaten
+  ** eigene Fristen
+* Deal-Status aggregiert den Status aller Liefer-Linien
+
+==== Phase B – Awaiting Fulfillment (Seller-Verantwortung)
+
+===== Status
+* Liefer-Linie: *awaiting fulfillment*
+
+===== Seller-Pflichten
+* Ware bereitstellen
+* Verpacken
+* Versand oder Übergabe vorbereiten
+
+===== Systemlogik
+* Berechnung der Versandfrist basierend auf:
+  ** Lieferfenster
+  ** Haltbarkeit
+* Start eines Timer Boundary Events
+
+===== Fristüberschreitung
+* Eskalation
+* Wechsel in Exception-Status
+* Auslösung eines Support- / Compliance-Events
+
+==== Phase C – Shipment Creation & Transit
+
+===== Shipment-Erstellung (Seller-Aktion)
+Pflichtangaben:
+* Versandart
+
+Optionale Angaben:
+* Carrier
+* Tracking-ID
+
+Optionale Uploads:
+* Lieferdokumente
+* Zertifikate
+* Kühlkettennachweise
+
+===== Statuswechsel
+* *shipped / in transit*
+
+===== Verantwortungswechsel
+* Verantwortung geht vom Seller zur Logistik / Transitphase
+
+===== Systemverhalten
+* Verarbeitung von Tracking-Events (falls vorhanden)
+* Manuelle Statusupdates möglich
+
+==== Phase D – Delivery & Acceptance
+
+===== Lieferbestätigung
+Auslöser:
+* Tracking meldet „delivered“
+* Seller markiert Lieferung als „delivered“
+* Buyer bestätigt Empfang
+
+===== Status
+* *awaiting acceptance*
+
+===== Acceptance-Frist
+* Startet gemäß Deal-Parameter
+
+===== Buyer-Optionen
+Der Buyer hat exakt zwei Möglichkeiten:
+* ✅ Accept (Abnahme)
+* ⚠️ Issue melden
+
+==== Phase E – Acceptance oder Dispute
+
+===== Variante 1: Buyer akzeptiert
+* Status: *completed*
+* Liefer-Linie / Deal erfolgreich abgeschlossen
+
+Trigger:
+* Gebührenabrechnung
+* Bestandsfinalisierung
+* Übergang zu Prozess 8 (z. B. Accounting, Analytics)
+
+===== Variante 2: Buyer meldet Issue
+* Status: *in dispute*
+
+Dispute-Mechanik:
+* Strukturierte Issue-Typen
+* Upload von Belegen möglich
+* Fristen werden eingefroren oder neu gesetzt
+
+===== Dispute-Bearbeitung
+* Seller reagiert
+* Buyer bewertet Reaktion
+* Optional: Admin-/Compliance-Entscheidung
+
+===== Dispute-Ergebnis
+Mögliche Auflösungen:
+* akzeptiert
+* abgelehnt
+* teilweise Kompensation
+
+Status:
+* *completed after resolution*
+
+==== Phase F – Auto-Accept (Default)
+
+===== Auslöser
+* Acceptance-Frist abgelaufen
+* Keine Aktion durch den Buyer
+
+===== Systemreaktion
+* Automatische Abnahme (Auto-Accept)
+* Event wird dokumentiert
+
+===== Status
+* *completed*
+
+==== Phase G – Abbruch- & Ausnahmefälle (parallel möglich)
+
+Mögliche Fehlerfälle:
+* Seller-Failure (nicht versendet)
+* Buyer-Failure (Annahme verweigert)
+* Logistik-Failure
+* Compliance-Failure
+* Ablauf-Failure (Verderb)
+
+===== Ergebnis
+Alle Ausnahmefälle führen in definierte Endzustände:
+* *cancelled*
+* *completed after resolution*
+
+==== Endbedingung
+* End Event: Deal oder Liefer-Linie final abgeschlossen
+* Endstatus:
+  ** *completed*
+  ** *completed after resolution*
+
+[plantuml,format=svg]
+....
+@startuml
+title Prozess 7 – Fulfillment & Acceptance
+
+|Platform / System|
+start
+:Deal Status = confirmed;
+:Create Fulfillment Context;
+:Init Delivery Lines (optional);
+:Awaiting Fulfillment;
+
+|Seller|
+:Prepare Goods;
+:Pack / Secure Cold Chain;
+
+|Platform / System|
+:Calculate Shipping Deadline;
+if (Shipping deadline exceeded?) then (Yes)
+  :Escalation;
+  :Exception Status;
+  stop
+endif
+
+|Seller|
+:Create Shipment;
+note right
+Carrier (opt.)
+Tracking ID (opt.)
+Documents (opt.)
+end note
+
+|Platform / System|
+:Status = shipped / in transit;
+
+|Platform / System|
+if (Tracking available?) then (Yes)
+  :Process Tracking Events;
+endif
+
+|Seller|
+:Mark Delivered (optional);
+
+|Buyer|
+:Confirm Delivery (optional);
+
+|Platform / System|
+:Status = awaiting acceptance;
+:Start Acceptance Timer;
+
+|Buyer|
+if (Accept?) then (Yes)
+  |Platform / System|
+  :Deal completed;
+  :Trigger Fees;
+  :Finalize Inventory;
+  stop
+else (Issue)
+  |Platform / System|
+  :Status = in dispute;
+endif
+
+|Seller|
+:Respond to Issue;
+
+|Buyer|
+:Evaluate Response;
+
+|Admin / Support|
+:Decide (optional);
+
+|Platform / System|
+:Issue resolved;
+:Completed after resolution;
+stop
+
+@enduml
+....

@@ -1,0 +1,176 @@
+= DD-0003: Technologiestrategie für die Landing Page
+:status: Akzeptiert
+:datum: 2026-02-20
+:verantwortlich: Architekt
+:tags: Landing Page, Frontend, SEO, DSGVO, Phase 1
+
+== Kontext
+
+ADR-0004 legt fest, dass Landing Page und Web App als zwei getrennte Anwendungen umgesetzt werden.
+Diese DD dokumentiert die konkreten Technologieentscheidungen für die Landing Page:
+
+* Welches Framework?
+* Welche Rendering-Strategie?
+* Welches Deployment-Modell?
+* Wie wird die Lead-Generierung (E-Mail-Sammlung) umgesetzt?
+
+Die Landing Page hat zwei zentrale Anforderungen:
+
+1. *Visuell anspruchsvolle Präsentation* — Die Seite soll als erste Anlaufstelle für potenzielle
+   Geschäftspartner ein hochwertiges, modernes Erscheinungsbild bieten (Animationen, aufwendiges
+   Design). Sie muss deutlich „fancier" sein als die funktionale Web App.
+2. *SEO-Optimierung* — Die Landing Page ist die einzige öffentlich sichtbare Seite und muss in
+   Suchmaschinen gut auffindbar sein (vgl. Kapitel 2: „SEO nur für LandingPage").
+
+Zusätzlich soll in Phase 1 eine Lead-Generierung stattfinden: E-Mail-Adressen interessierter
+Geschäftspartner werden gesammelt, um diese später per Newsletter über den Plattformstart zu
+informieren.
+
+== Entscheidung
+
+=== Framework: Next.js
+
+Next.js wird als Framework für die Landing Page eingesetzt.
+
+Betrachtete Alternativen:
+
+* *Astro:* Content-fokussiert, exzellente Performance, unterstützt React-Komponenten als „Islands".
+  Jedoch: Kein vollwertiges React-Framework — Framer Motion und komplexe React-basierte
+  Animationsbibliotheken sind nur eingeschränkt nutzbar. Geringere Verbreitung und Community
+  im Vergleich zu Next.js.
+* *Gatsby:* Einst populär für statische Sites, aber rückläufige Entwicklung seit der Übernahme
+  durch Netlify. Aufgeblähtes Plugin-System, langsame Builds bei wachsendem Content.
+* *Remix:* Stärken liegen bei datengetriebenen Anwendungen mit serverseitiger Logik, nicht bei
+  statischen Marketing-Sites. Kein SSG-Modus.
+
+Gründe für Next.js:
+
+* *React-Ökosystem-Konsistenz:* Gleiche Komponentenbibliotheken und Patterns wie in der späteren
+  Web App. Shared Code (Design-Tokens, UI-Komponenten) funktioniert reibungslos.
+* *Framer Motion:* Die führende React-Animationsbibliothek für aufwendige Seitenübergänge,
+  Scroll-Animationen und Micro-Interactions — direkt und vollständig nutzbar.
+* *SSG + selektives SSR:* Statische Seiten für SEO-Performance, bei Bedarf serverseitige
+  Logik für einzelne Routen (z.{nbsp}B. API Routes für Lead-Sammlung).
+* *App Router:* Modernes Routing mit React Server Components, Layouts und Streaming.
+* *Verbreitung und Stabilität:* Großes Ökosystem, Vercel als Maintainer, aktive Weiterentwicklung.
+* *TypeScript-Support:* Erstklassig, wie in Kapitel 2 gefordert.
+
+=== Rendering: Static Site Generation (SSG)
+
+Die Landing Page wird primär als statische Site generiert (SSG). Vorteile:
+
+* *SEO:* Vorgerendertes HTML ist sofort für Crawler verfügbar — optimale Indexierung,
+  schnelle Ladezeiten, gute Core Web Vitals.
+* *Performance:* Statische Seiten werden direkt vom CDN ausgeliefert, ohne serverseitige
+  Verarbeitung pro Request.
+* *Kosten:* CDN-Hosting ist bei Anbietern wie Vercel, Netlify oder Cloudflare Pages im
+  kostenlosen Tier verfügbar — kompatibel mit der Constraint „kein Budget anfangs" (Kapitel 2).
+
+Selektives SSR wird nur dort eingesetzt, wo dynamische serverseitige Logik nötig ist
+(z.{nbsp}B. API Routes für die Lead-Sammlung).
+
+=== Deployment: CDN
+
+Die Landing Page wird auf einem CDN deployed (z.{nbsp}B. Vercel, Cloudflare Pages):
+
+* Statische Seiten über das CDN (global, schnell, gecacht)
+* API Routes als Serverless Functions (on-demand, nur bei Formular-Submit)
+* Kein eigener Server, kein Node.js-Prozess dauerhaft laufend
+* Hohe Verfügbarkeit bei minimalen Kosten
+
+=== Lead-Generierung: Eigene Datenbank
+
+Lead-Daten (E-Mail-Adressen, Basisdaten) werden in einer **eigenen Datenbank** gespeichert,
+angebunden über Next.js API Routes (Serverless Functions).
+
+Für den Newsletter-**Versand** wird ein spezialisierter E-Mail-Dienst (z.{nbsp}B. Resend,
+SendGrid) genutzt — dieser erhält nur die für den Versand nötigen Daten, speichert aber
+keine Kontaktlisten dauerhaft.
+
+Betrachtete Alternative:
+
+* *Externer Newsletter-Dienst (Mailchimp, Brevo):* Sammlung und Versand aus einer Hand,
+  kein eigenes Backend nötig. Jedoch: Personenbezogene Daten bei Drittanbieter (DSGVO-kritisch,
+  insb. bei US-Anbietern wegen Schrems II), kein Einfluss auf Backup-Strategie, Vendor-Lock-in,
+  bekannte Data Breaches bei Mailchimp (2022, 2023). Für ein B2B-Vertrauensportal mit
+  Vertraulichkeit als Qualitätsziel (Prio 2) nicht konsistent.
+
+Gründe für eigene Datenhaltung:
+
+* *DSGVO:* Keine Weitergabe personenbezogener Daten an Drittanbieter. Datenstandort frei
+  wählbar (EU-Hosting). Kein Drittlandtransfer nötig.
+* *Vertraulichkeit (Qualitätsziel Prio 2):* Daten unter eigener Kontrolle.
+* *Backup:* Volle Kontrolle über Backup-Strategie. Bei Managed-DB-Anbietern (Vercel Postgres,
+  Supabase) sind automatische Backups inkludiert.
+* *Kein Vendor-Lock-in:* Standard-Datenbank statt proprietäres CRM-System.
+* *Wartbarkeit (Qualitätsziel Prio 5):* API Routes sind Teil der Landing-Page-Codebasis
+  im Monorepo — kein zusätzliches System.
+
+== Richtlinien / Auswirkungen
+
+=== Umsetzung
+
+* Next.js-Projekt im Monorepo initialisieren (TypeScript, i18n-Vorbereitung, App Router)
+* Framer Motion als Animationsbibliothek einsetzen
+* SSG als Standard-Rendering, SSR nur für API Routes
+* E-Mail-Sammlung über eine Next.js API Route (POST-Endpoint)
+* Datenbank über Managed Service (z.{nbsp}B. Vercel Postgres, Supabase, Neon) —
+  konkreter Anbieter noch offen
+* Double Opt-in implementieren (DSGVO-Pflicht)
+* Newsletter-Versand über spezialisierten E-Mail-Dienst (z.{nbsp}B. Resend, SendGrid)
+
+=== TODO: DSGVO
+
+* [ ] Einwilligungsverwaltung (Consent) für E-Mail-Sammlung implementieren
+* [ ] Double-Opt-in-Mechanismus mit Bestätigungs-E-Mail
+* [ ] Datenschutzerklärung für die Landing Page erstellen
+  (Welche Daten? Zweck? Speicherdauer? Widerrufsrecht?)
+* [ ] Löschkonzept definieren: Automatische Löschung nach Widerruf, Aufbewahrungsfristen
+* [ ] Verzeichnis der Verarbeitungstätigkeiten aktualisieren
+* [ ] Auftragsverarbeitungsvertrag (AVV) mit dem Hosting-/DB-Anbieter sicherstellen
+
+=== TODO: Backup
+
+* [ ] Automatische Backups des Managed-DB-Anbieters prüfen und dokumentieren
+  (Frequenz, Retention, Wiederherstellungszeit)
+* [ ] Regelmäßigen Datenexport einrichten (z.{nbsp}B. wöchentlicher CSV-Export als
+  zusätzliche Sicherung)
+* [ ] Wiederherstellungsprozess einmal testen
+
+=== TODO: Sicherheit
+
+Die Angriffsfläche ist gering (ein einzelner POST-Endpoint). Der Großteil der Absicherung
+wird durch die Plattform (Vercel/Cloudflare) und den Managed-DB-Anbieter bereitgestellt.
+Geschätzter Gesamtaufwand: ca. 3–5 Stunden.
+
+*Plattform-seitig (kein Eigenaufwand):*
+
+* [ ] HTTPS — bei Vercel/Cloudflare standardmäßig aktiv, nur verifizieren
+* [ ] DB-Zugriffskontrolle — Connection String als Environment Variable, nur für
+  Serverless Functions zugänglich (Standard-Setup, keine öffentliche DB-Verbindung)
+* [ ] Encryption at Rest — Managed-DB-Anbieter (Vercel Postgres, Supabase, Neon)
+  verschlüsseln standardmäßig auf Storage-Ebene
+
+*Eigenentwicklung:*
+
+* [ ] Input-Validierung auf API-Ebene (~30{nbsp}Min): E-Mail-Format, maximale Feldlänge,
+  unerwartete Felder ignorieren (z.{nbsp}B. mit `zod`)
+* [ ] Bot-Schutz — zweistufig empfohlen (~1–2{nbsp}Std):
+  ** Honeypot-Feld (unsichtbares Formularfeld, von Bots ausgefüllt → Request verwerfen)
+  ** Cloudflare Turnstile als CAPTCHA-Alternative (kostenlos, privacy-freundlicher
+     als reCAPTCHA, kein Google-Tracking)
+* [ ] Rate Limiting (~1–2{nbsp}Std): Anfragen pro IP/Zeitfenster begrenzen
+  (z.{nbsp}B. max. 5 Submissions/Minute). Umsetzung via `@upstash/ratelimit`
+  (Serverless-kompatibel) oder Cloudflare Rate Limiting Rules (kein Code nötig).
+* [ ] CORS-Header (~15{nbsp}Min): API Route so konfigurieren, dass nur Requests von der
+  eigenen Domain akzeptiert werden
+
+*Bewusst nicht umgesetzt:*
+
+* Application-Level Encryption: Nicht nötig, da Encryption at Rest durch den DB-Anbieter
+  bereits gegeben ist. Nur relevant, wenn selbst der DB-Admin die Daten nicht lesen
+  können soll — für Phase 1 überdimensioniert.
+* Hashing der E-Mail-Adressen: Nicht sinnvoll — gehashte E-Mails können nicht für den
+  Newsletter-Versand genutzt werden.
+
+// ToDo Entscheidung für Hoster: Vercel / Cloudflare Pages

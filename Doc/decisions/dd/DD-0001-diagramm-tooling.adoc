@@ -1,0 +1,53 @@
+= DD-0001: Diagramm-Tooling mit PlantUML und Structurizr
+:status: Akzeptiert
+:datum: 2026-01-25
+:verantwortlich: CXC-Team
+:tags: Diagramme, Dokumentation, Tooling
+
+== Kontext
+
+Im Rahmen der Docs-as-Code-Strategie (ADR-0001) und der arc42-Struktur (ADR-0002)
+muss festgelegt werden, wie Diagramme erstellt, versioniert und gepflegt werden.
+
+Die Diagramme sollen:
+* versionierbar und diffbar sein,
+* eine klare semantische Bedeutung haben,
+* automatisiert gerendert werden können,
+* sich gut in CI/CD integrieren lassen,
+* und langfristig wartbar sein.
+
+Grafische Diagramm-Editoren mit rein visueller Bearbeitung
+erfüllen diese Anforderungen nur eingeschränkt.
+
+== Entscheidung
+
+Für die Erstellung von Diagrammen werden ausschließlich textbasierte Werkzeuge verwendet:
+
+* **PlantUML**
+  * für UML-Diagramme (z. B. Klassen-, Sequenz-, Zustandsdiagramme)
+* **Structurizr DSL**
+  * für C4-Modelle (System-, Container-, Component-Sichten)
+
+Beide Werkzeuge sind verbindlich für neue Diagramme.
+
+== Richtlinien / Auswirkungen
+
+* Diagrammquellen sind Textdateien und werden versioniert
+* Beziehungen und Pfeile sind semantisch eindeutig definiert
+* Diagramme sind diffbar und reviewbar
+* Diagrammänderungen erfolgen gemeinsam mit Code- oder Doku-Änderungen per Pull Request
+* KI-Unterstützung (Analyse, Ergänzung, Refactoring) ist effektiv möglich
+* Grafische UI-Tools dürfen ausschließlich für frühe, informelle Skizzen verwendet werden
+  (nicht als Source of Truth)
+
+== Begründung
+
+PlantUML und Structurizr ergänzen sich:
+
+* PlantUML eignet sich für detaillierte, technische Diagramme
+* Structurizr bietet eine klare Struktur für C4-Modelle und Systemübersichten
+
+Durch die Textbasis:
+* ist die Bedeutung von Pfeilen und Beziehungen eindeutig,
+* können Diagramme automatisiert erzeugt werden,
+* und die langfristige Wartbarkeit wird erhöht.

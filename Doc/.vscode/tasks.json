@@ -1,0 +1,59 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "PlantUML: Start server (Docker)",
+      "type": "shell",
+      "command": "docker run --rm -d -p 8082:8080 --name plantuml-server plantuml/plantuml-server:jetty",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "PlantUML: Stop server (Docker)",
+      "type": "shell",
+      "command": "docker stop plantuml-server",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Structurizr: Start server (Docker)",
+      "type": "shell",
+      "command": "docker run --rm -d -p 8083:8080 -v \"${workspaceFolder}\\\\diagrams\\\\c4:/usr/local/structurizr\" --name structurizr-lite structurizr/lite",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Structurizr: Stop server (Docker)",
+      "type": "shell",
+      "command": "docker stop structurizr-lite",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Docs: Build & Serve (Docker)",
+      "type": "shell",
+      "command": "docker compose up --build --force-recreate",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Docs: Stop (Docker)",
+      "type": "shell",
+      "command": "docker compose down -v",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always"
+      }
+    }
+  ]
+}

@@ -1,0 +1,180 @@
+= Architektur- & Projektdokumentation
+:toc: left
+:toclevels: 2
+:icons: font
+
+Dieses Repository enthält die *Architektur- und Projektdokumentation* der Anwendung
+(arc42, Diagramme, ADRs).
+
+Die Dokumentation ist *IDE-agnostisch* aufgebaut und kann vollständig über
+*Docker & CLI* genutzt werden.
+
+Optional existieren *VS Code Tasks* als Komfortfunktion – sie sind **nicht erforderlich**.
+
+== Rendered documentation (internal)
+
+* Latest PDF (browser preview): link:../../blob/docs-rendered/rendered/docs.pdf[docs.pdf]
+
+== Schneller Lernpfad
+* Lies zuerst: <<arc42/01_introduction_and_goals#,1. Einführung & Ziele>>
+* Dann: <<arc42/03_system_scope_and_context#,3. Kontext>>
+* Danach: <<arc42/05_building_block_view#,5. Bausteinsicht>>
+* Für Kernabläufe: <<arc42/06_runtime_view#,6. Laufzeitsicht>>
+* Für Querschnitt: <<arc42/08_crosscutting_concepts#,8. Querschnittliche Konzepte>>
+* Begriffe: <<arc42/12_glossary#,12. Glossar>>
+* Anschließend alle anderen Kapitel
+
+== Diagramme
+
+Folgende Diagrammarten werden mit folgender Technologie in der Doku verwendet.
+
+[cols="1,1,1"]
+|===
+| Typ | Technologie | Quelle
+
+| UML (State, Sequence, Class)
+| PlantUML
+| `diagrams/uml/*.puml`
+
+| Architektur (C4)
+| Structurizr DSL
+| `diagrams/c4/workspace.dsl`
+|===
+
+== Leitlinien
+
+* `.puml` und `workspace.dsl` sind *Source of Truth*
+* Diagramme werden zur Build-Zeit via *Kroki* gerendert
+* Keine manuellen Exports oder SVG-Commits mehr
+* Diagramme sind *versioniert & reviewbar*
+
+== Lokale Nutzung / Weiterentwicklung der Doku
+
+=== Quick Preview (Standard)
+
+Für schnelle Vorschau und kleine Änderungen:
+
+IDE mit AsciiDoc Plugin + Kroki Plugin
+
+*Vorteil:* Keine lokale Installation nötig, kein Container-Setup.
+
+=== Full Build im Browser (Docker)
+
+Baut die komplette Dokumentation als HTML und stellt sie lokal bereit.
+Diagramme werden in voller Größe gerendert und sind im Browser frei zoombar.
+
+[source,bash]
+----
+docker compose up --build --force-recreate
+----
+
+Danach im Browser öffnen: http://localhost:8081
+
+Zum Stoppen:
+
+[source,bash]
+----
+docker compose down -v
+----
+
+*Voraussetzung:* Nur Docker. Keine weitere Installation nötig.
+
+NOTE: Kein Hot Reload — bei Änderungen muss der Build neu gestartet werden.
+
+In VS Code auch als Task verfügbar: `Docs: Build & Serve (Docker)` / `Docs: Stop (Docker)`.
+
+=== Nutzung in der Dokumentation (AsciiDoc)
+
+Diagramme werden via Kroki-Block-Makros eingebunden:
+
+==== PlantUML
+
+[source,adoc]
+----
+[plantuml,format=svg]
+....
+\include::{diagrams-dir}/use_case_overview.puml[]
+....
+----
+
+==== Structurizr
+
+[source,asciidoc]
+----
+[structurizr, view-key=system_context, format=svg]
+....
+\include::{diagrams-dir}/c4/workspace.dsl[]
+....
+----
+
+*Hinweis:* `view-key` referenziert einen View aus der `workspace.dsl`.
+
+=== Intensive Diagrammarbeit (Optional)
+
+Für umfangreiche Diagramm-Bearbeitung mit Live-Preview:
+
+==== PlantUML
+
+1. Docker Container starten:
++
+[source,powershell]
+----
+docker run --rm -d `
+  -p 8082:8080 `
+  --name plantuml-server `
+  plantuml/plantuml-server:jetty
+----
+
+2. `.puml` Datei direkt öffnen (PlantUML Extension zeigt Preview)
+
+3. Container stoppen:
++
+[source,powershell]
+----
+docker stop plantuml-server
+----
+
+*Vorteil:* Schnelles Feedback beim Editieren, kein AsciiDoc-Wrapper nötig.
+
+==== Structurizr
+
+1. Docker Container starten:
++
+[source,powershell]
+----
+docker run --rm -d `
+  -p 8083:8080 `
+  -v "${PWD}\diagrams\c4:/usr/local/structurizr" `
+  --name structurizr-lite `
+  structurizr/lite
+----
+
+2. Web-UI öffnen: http://localhost:8083
+
+3. Workspace-DSL im Browser bearbeiten
+
+4. Container stoppen:
++
+[source,powershell]
+----
+docker stop structurizr-lite
+----
+
+*Vorteil:* Grafisches UI für C4-Diagramme, Live-Rendering.
+
+=== VS Code (optional)
+
+Für Nutzer von *Visual Studio Code* existieren zusätzliche Komfortfunktionen:
+
+* Empfohlene Extensions (`.vscode/extensions.json`)
+* Tasks zum Starten/Stoppen von Docker-Containern
+* Live-Preview für AsciiDoc mit Kroki-Integration
+* Syntax-Highlighting für PlantUML und Structurizr DSL
+
+====
+VS Code ist *nicht Voraussetzung*, sondern lediglich ein optionales Add-on.
+====
+
+Weitere Details: siehe link:diagrams/README.adoc[diagrams/README.adoc]
+
+// ToDo muss ich docs als subfolder vom Projekt machen, damit Claude Code die docs als Context lesen kann?

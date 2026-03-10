@@ -1,0 +1,381 @@
+include::../styles/attributes.adoc[]
+
+[[section-introduction-and-goals]]
+== Einführung & Ziele
+
+Die Caviar Exchange (CX) ist eine B2B-Webapplikation für den Handel mit Kaviar.
+Sie richtet sich an Hotels, Restaurants und Wiederverkäufer, die heute auf persönliche Kontakte
+und telefonische Anfragen angewiesen sind, um Kaviar zu beschaffen oder zu verkaufen.
+Dieser Prozess ist für beide Seiten aufwendig und mit hoher Unsicherheit bezüglich Verfügbarkeit
+und Preisgestaltung verbunden.
+
+Die Plattform löst dieses Problem durch einen transparenten Marktplatz mit Kauf- und Verkaufsaufträgen
+(Buy/Sell Orders). Participants erstellen Aufträge mit konkreten Produktdetails (z.{nbsp}B. Sorte,
+Haltbarkeitsdatum) und können so Angebot und Nachfrage strukturiert abgleichen. Ein Buyer kann direkt
+mit einer Sell Order interagieren und einen Deal Draft erstellen, der von beiden Parteien manuell
+bestätigt werden muss, bevor ein verbindlicher Contract zustande kommt. Langfristig wird ein
+automatisches Matching kompatibler Orders ergänzt (F6). Für besondere Handelsgüter — etwa seltene
+Großposten oder hochpreisige Einzelstücke — wird zusätzlich eine Auktionsfunktion mit verschiedenen
+Auktionstypen bereitgestellt (F9). Zahlung und Logistik werden im MVP außerhalb der Plattform
+abgewickelt. Langfristig soll die Plattform jedoch die Option bieten, einen Escrow Service
+bereitzustellen, bei dem Zahlungen treuhänderisch verwaltet werden, bis die Lieferbedingungen
+erfüllt sind. Die Architektur muss diese Erweiterung berücksichtigen.
+
+Da die Plattform verbindliche Contracts zwischen Geschäftspartnern ermöglicht, gelten hohe Anforderungen
+an Sicherheit, funktionale Korrektheit und Ausfallsicherheit. Der Zugang zur Plattform erfordert eine
+mehrstufige Verifizierung (Gewerbedokumente, Lizenzen), die zunächst manuell geprüft wird.
+
+Die folgenden Ziele der Anwendung wurden herausgearbeitet:
+
+[cols="1,1,2,4", options="header"]
+|===
+| Prio | ID | Anforderung | Erläuterung
+
+| 1
+| F1
+| Verifizierungsprozess
+| Mehrstufige Prüfung der Participants (Gewerbedokumente, Lizenzen). Voraussetzung für alle weiteren
+  Funktionen. Setzt Rollen-/Rechtekonzept und Authentifizierung voraus.
+
+| 2
+| F2
+| Buy/Sell Orders
+| Erstellen, Verwalten und Veröffentlichen von Kauf- und Verkaufsaufträgen mit Produktdetails
+  (Sorte, Haltbarkeitsdatum, Menge, Preis). Aufträge durchlaufen einen Lebenszyklus
+  (Entwurf → Aktiv → …).
+
+| 3
+| F3
+| Deals & Contracts
+| Ein Buyer interagiert mit einer Sell Order und erstellt einen Deal Draft. Nach Bestätigung
+  beider Parteien entsteht ein verbindlicher Contract. Vertragliche Dokumente werden nachgehalten.
+  Im MVP interagiert der Buyer direkt mit Sell Orders (ohne automatisches Matching).
+
+| 4
+| F4
+| Preishistorie
+| Darstellung abgeschlossener Deals je Produktkategorie.
+
+| 5
+| F5
+| Plattformgebühren
+| CX erhebt pro abgeschlossenem Trade eine prozentuale Transaktionsgebühr. Im MVP rechnungsbasiert
+  (Überweisung), langfristig über Zahlungsdienste (Stripe, PayPal o.{nbsp}Ä.). Regulatorisch klar
+  getrennt von Escrow (F8) — kein Umgang mit Kundengeldern Dritter. Offene Fragen dokumentiert
+  in <<plattformgebuehren,Kapitel 8>>.
+
+| —
+| F6
+| Matching _(Stufe 2)_
+| Automatischer Abgleich kompatibler Buy und Sell Orders anhand harter und weicher Kriterien.
+  Liefert strukturierte Match-Empfehlungen als Grundlage für Deal-Initiierung (F3).
+
+| —
+| F7
+| Fulfillment-Tracking _(Stufe 3)_
+| In-Platform-Abwicklung bestätigter Contracts: Lieferung, Versandbestätigung, Abnahme,
+  Dispute-Handling. Im MVP werden Zahlung und Logistik außerhalb der Plattform abgewickelt.
+
+| —
+| F8
+| Escrow Service _(Stufe 3)_
+| Treuhänderische Zahlungsabwicklung über die Plattform. Zahlung wird erst freigegeben, wenn die
+  Lieferbedingungen erfüllt und von beiden Parteien bestätigt sind. Erfordert Payment-Integration
+  und regulatorische Klärung (vgl. Kapitel 11).
+
+| —
+| F9
+| Auktionen _(Stufe 2)_
+| Auktionsfunktion für besondere Handelsgüter (z.{nbsp}B. seltene Großposten, hochpreisige Einzelstücke).
+  Ein Seller erstellt eine Auktion mit Minimumpreis, optionalem BuyOut-Preis und Zeitlimit.
+  Verifizierte Buyer können Gebote abgeben. Unterstützte Auktionstypen: Englische Auktion (offene
+  aufsteigende Gebote), Holländische Auktion (absteigende Preise), Erstpreisauktion (verdeckt),
+  Vickrey-Auktion (Zweitpreisauktion, verdeckt) und Terminauktion (zeitbasiert).
+  Nach Auktionsende (Zeitablauf oder BuyOut) entsteht direkt ein verbindlicher Contract — ohne
+  Deal-Draft-Verhandlung. Die Plattformgebühr (F5) gilt auch für Auktionen.
+
+| —
+| —
+| _(Weitere Anforderungen werden im Projektverlauf ergänzt)_
+|
+|===
+
+Die Features F1–F5 bilden den MVP. Die stufenweise Umsetzung und ihre Begründung sind in der
+<<release-strategie,Release-Strategie>> (Kapitel 4) beschrieben.
+
+=== Anforderungsübersicht
+
+Alle handelsbezogenen Aktionen (Orders, Matchings, Trades) werden im Namen eines *Business* durchgeführt.
+Das Business — nicht der einzelne Buyer oder Seller — ist Vertragspartner. Die Rolle eines Participants
+(Guest, Buyer, Seller) ergibt sich implizit aus der Verifizierungsstufe des zugeordneten Business.
+Details zum Rollenmodell und zur Berechtigungslogik sind in <<rollenmodell, Kapitel 8>> beschrieben.
+
+Die folgende Übersicht zeigt die zentralen Use Cases des MVP, gegliedert nach Akteuren.
+
+[plantuml,format=svg]
+....
+@startuml overview
+title Use-Case-Übersicht (MVP)
+
+left to right direction
+
+actor "Explorer\n(Anonym)" as visitor
+actor "Guest" as guest
+actor "Buyer" as buyer
+actor "Seller" as seller
+actor "Business\nAdmin" as bizadmin
+actor "Admin" as admin
+
+rectangle "Caviar Exchange" {
+  ' -- Explorer --
+  usecase "Beschreibung der\nAnwendung einsehen" as UC_LANDING
+  usecase "Registrieren" as UC_REG
+
+  ' -- Guest-Funktionen --
+  usecase "Dashboard anzeigen" as UC_DASH
+  usecase "Markt einsehen\n(nur lesend)" as UC_MARKET_VIEW
+  note right of UC_MARKET_VIEW : Buy/Sell Orders,\nPreishistorie,\nHandelsvolumen
+  usecase "Persönliche Nutzerdaten\neinsehen / ändern" as UC_PROFILE
+  usecase "Business anlegen" as UC_BIZ_CREATE
+  usecase "Verification Center\naufrufen" as UC_VC_VIEW
+  note right of UC_VC_VIEW : Setzt voraus, dass der Guest einem Business zugeordnet ist
+  usecase "Dokumente hochladen\n/ verwalten" as UC_DOC_UPLOAD
+
+  ' -- Buyer-Funktionen (im Namen des Business) --
+  usecase "Buy Order\nerstellen & verwalten" as UC_BUY_ORDER
+  note right of UC_BUY_ORDER : Im Namen des Business.\nContracts werden zwischen 2\nBusinesses geschlossen.
+  usecase "Matchings anzeigen\n& interagieren" as UC_MATCH
+  usecase "Vergangene Trades\nanzeigen" as UC_TRADES
+  note right of UC_TRADES : Die Trades des Business.
+  usecase "Dokumente aus\nTrades erzeugen" as UC_TRADE_DOC
+  note right of UC_TRADE_DOC : Die Trades des Business.
+
+  ' -- Seller-Funktionen (im Namen des Business) --
+  usecase "Sell Order\nerstellen & verwalten" as UC_SELL_ORDER
+
+  ' -- Business-Admin-Funktionen --
+  usecase "Mitglieder\neinladen / entfernen" as UC_COMP_USERS
+  usecase "Business-Admin-Rechte\nverwalten" as UC_COMP_RIGHTS
+  usecase "Business-Daten\nverwalten" as UC_BIZ_DATA
+
+  ' -- Admin-Funktionen --
+  usecase "Neue Registrierungen\nvon Explorern prüfen" as UC_CHECK_REG
+  usecase "Basisdaten von Participants einsehen" as UC_ADMIN_PROFILE
+  usecase "Basisdaten von\nBusinesses einsehen" as UC_ADMIN_BIZ
+  usecase "Verifizierungslink\nverschicken" as UC_SEND_LINK
+  note right of UC_SEND_LINK : Explorer wird\ndadurch zum Guest.
+  usecase "Dokumente von\nBusiness einsehen" as UC_ADMIN_DOCS
+  usecase "Benutzer löschen" as UC_DELETE_USER
+  usecase "Business-Admin-Rechte\nvergeben (Notfall)" as UC_ADMIN_COMP
+}
+
+' -- Explorer --
+visitor --> UC_LANDING
+visitor --> UC_REG
+
+' -- Guest --
+guest --> UC_DASH
+guest --> UC_MARKET_VIEW
+guest --> UC_PROFILE
+guest --> UC_BIZ_CREATE
+guest --> UC_VC_VIEW
+guest --> UC_DOC_UPLOAD
+
+' -- Buyer (erbt Guest-Funktionen) --
+buyer --|> guest
+buyer --> UC_BUY_ORDER
+buyer --> UC_MATCH
+buyer --> UC_TRADES
+buyer --> UC_TRADE_DOC
+
+' -- Seller (erbt Buyer-Funktionen) --
+seller --|> buyer
+seller --> UC_SELL_ORDER
+
+' -- Business Admin (erbt Guest-Funktionen; Trading-Rechte gemäß Business-Verifizierungslevel) --
+bizadmin --|> guest
+bizadmin --> UC_COMP_USERS
+bizadmin --> UC_COMP_RIGHTS
+bizadmin --> UC_BIZ_DATA
+note bottom of bizadmin : Trading-Rechte\n(Buy/Sell Orders etc.)\ngemäß Verifizierungs-\nlevel des Business.
+
+' -- Admin --
+admin --> UC_CHECK_REG
+admin --> UC_ADMIN_PROFILE
+admin --> UC_ADMIN_BIZ
+admin --> UC_SEND_LINK
+admin --> UC_ADMIN_DOCS
+admin --> UC_DELETE_USER
+admin --> UC_ADMIN_COMP
+
+@enduml
+....
+
+==== Akteure
+
+Der Begriff *Participant* wird in dieser Dokumentation als Oberbegriff für alle Nutzer der Plattform verwendet —
+unabhängig von ihrer Rolle. Er umfasst Explorer, Guests, Buyer, Seller und Business Admins.
+
+[cols="1,3", options="header"]
+|===
+| Akteur | Beschreibung
+
+| Explorer (Anonym)
+| Nicht registrierter Participant. Sieht ausschließlich die Landingpage mit einer Beschreibung der Plattform.
+  Kann sich registrieren (Basisdaten eingeben).
+
+| Guest
+| Registrierter Participant, dessen Registrierungsanfrage vom Admin im Admin-Bereich geprüft und manuell freigeschaltet wurde.
+  Kann ein neues Business anlegen (wird automatisch Business Admin) oder von einem Business Admin
+  zu einem bestehenden Business hinzugefügt werden. Hat lesenden Zugriff auf den Markt und kann
+  im Verification Center Dokumente für sein Business hochladen.
+
+| Buyer
+| Einem auf Buyer-Level verifizierten Business zugeordneter Participant. Handelt im Namen seines Business.
+  Kann Buy Orders erstellen, Matchings bearbeiten, vergangene Trades einsehen, Dokumente daraus erzeugen
+  und auf Auktionen bieten (F9, Stufe 2).
+
+| Seller
+| Erbt alle Buyer-Berechtigungen. Kann zusätzlich Sell Orders erstellen und verwalten
+  sowie Auktionen erstellen (F9, Stufe 2).
+  Voraussetzung: Das Business muss auf Seller-Level verifiziert sein.
+
+| Business Admin
+| Guest mit erweiterten Verwaltungsrechten innerhalb seines Business. Kann Mitglieder verwalten
+  (einladen, entfernen, zum Business Admin ernennen, Business-Admin-Rechte entziehen)
+  und Business-Daten pflegen. Der erste Guest, der ein Business anlegt, erhält automatisch diese Rolle.
+
+| Admin
+| Plattformadministrator. Verwaltet den Verifizierungsprozess: prüft Registrierungsanfragen
+  im Admin-Bereich und ernennt Explorers manuell zu Guests, sieht Dokumente ein und ändert Rollen.
+  Kann im Notfall einem Buyer oder Seller Business-Admin-Rechte vergeben. +
+  _Im MVP ist „Admin" eine vereinfachte Sammelrolle. Langfristig ist eine Differenzierung in
+  spezialisierte Rollen vorgesehen (z.{nbsp}B. Support, Compliance) — siehe Kapitel 11._
+|===
+
+=== Qualitätsziele
+
+Die folgende Tabelle beschreibt die zentralen Qualitätsziele der Architektur, priorisiert nach ihrer Bedeutung
+für die Kernfunktionalität der Plattform. Jedes Ziel wird durch ein konkretes Szenario veranschaulicht.
+Die Kategorisierung orientiert sich an der ISO 25010.
+
+Weiterführende Qualitätsanforderungen und deren Verfeinerung werden in Kapitel 10 (Qualitätsanforderungen)
+behandelt.
+
+[cols="1,2,4", options="header"]
+|===
+| Prio | Qualitätsziel | Szenario
+
+| 1
+| Funktionale Korrektheit
+| Ein Match zwischen einer Buy Order und einer Sell Order wird nur erzeugt, wenn alle Produktparameter
+  (Sorte, Menge, Preis, Haltbarkeitsdatum) kompatibel sind. Ein von beiden Parteien bestätigter
+  Deal Draft erzeugt einen verbindlichen Contract, der exakt den vereinbarten Konditionen entspricht.
+
+| 2
+| Vertraulichkeit
+| Marktdaten (aktive Orders, Preishistorie, Handelsvolumen) sind ausschließlich für Participants einsehbar,
+  deren Basisdaten vom Admin geprüft und freigeschaltet wurden. Handelsfunktionen (Orders erstellen,
+  Matchings bearbeiten) stehen nur Buyern und Sellern zur Verfügung, deren Business den vollständigen
+  Verifizierungsprozess durchlaufen hat. Anonyme Explorer sehen ausschließlich die Landingpage.
+
+| 3
+| Integrität
+| Einmal bestätigte Contracts und abgeschlossene Trades können nachträglich nicht verändert oder gelöscht
+  werden. Änderungen an Orders sind nur im Entwurfsstatus möglich. Das System stellt sicher, dass keine
+  unbefugten Manipulationen an Geschäftsdaten vorgenommen werden können.
+
+| 4
+| Zuverlässigkeit
+| Bei einem Systemausfall während einer laufenden Deal-Bestätigung geht kein Datensatz verloren.
+  Das System kehrt in einen konsistenten Zustand zurück. Offene Orders und Deal Drafts bleiben
+  erhalten und können nach Wiederherstellung weiterbearbeitet werden.
+
+| 5
+| Wartbarkeit
+| Ein einzelner Entwickler kann eine neue Produktkategorie (z.{nbsp}B. zusätzliche Kaviarsorte mit
+  spezifischen Attributen) innerhalb eines überschaubaren Zeitraums hinzufügen, ohne andere Module
+  zu beeinträchtigen. Die Codebasis ist modular aufgebaut und gut testbar.
+|===
+
+==== Bewusst niedriger priorisierte Qualitätsziele
+
+Die folgenden Qualitätsziele wurden diskutiert, aber bewusst nicht in die Top-5 aufgenommen:
+
+Verfügbarkeit::
+Im MVP mit einer kleinen, überschaubaren Nutzerbasis ist gelegentliche Downtime verkraftbar.
+Bei wachsender Nutzerzahl kann dieses Ziel nachträglich hochpriorisiert werden.
+
+Nichtabstreitbarkeit (Non-repudiation)::
+Durch die Sicherstellung der Integrität (Prio 3) ist Nichtabstreitbarkeit implizit abgedeckt:
+Wenn Daten nicht manipuliert werden können, können durchgeführte Aktionen auch nicht geleugnet werden.
+
+Authentizität::
+Der mehrstufige Verifizierungsprozess stellt die Authentizität der Participants sicher. Damit ist
+Authentizität bereits durch die Vertraulichkeit (Prio 2) und den Verifizierungsprozess (F1) mitadressiert.
+
+Benutzbarkeit (Usability)::
+Eine hohe Benutzbarkeit ist wünschenswert, verschlechtert bei Abwesenheit aber die User Experience,
+ohne den Kern der Anwendung — verbindliche Contracts zwischen verifizierten Geschäftspartnern — zu gefährden.
+
+Erweiterbarkeit::
+Grundsätzlich ein relevantes Ziel, aber generisch und für jede Anwendung zutreffend. Für das kleine
+Entwicklungsteam ist Wartbarkeit (Prio 5) der konkretere und dringendere architektonische Treiber.
+
+=== Stakeholder
+
+Die folgende Tabelle zeigt die relevanten Stakeholder der Caviar Exchange und ihre jeweiligen Erwartungen
+an das System und dessen Architektur.
+
+[cols="2,4", options="header"]
+|===
+| Rolle | Erwartung
+
+| Gründer
+| Wirtschaftlicher Erfolg der Plattform. Nachvollziehbare technische Basis, die gegenüber Investoren
+  präsentiert werden kann. Langfristige Skalierbarkeit des Geschäftsmodells.
+
+| Product Owner / Entwickler
+| Klare, priorisierte Anforderungen. Wartbare Codebasis, die effiziente Umsetzung neuer Features
+  ermöglicht. Nachvollziehbare Architekturentscheidungen (ADRs, DDs).
+
+| Architekt / Entwickler
+| Konsistente technische Leitplanken. Dokumentierte Architekturentscheidungen und deren Begründungen.
+  Klare Trennung von Verantwortlichkeiten in der Codebasis.
+
+| Zukünftige Entwickler
+| Schneller Einstieg durch verständliche Dokumentation und konsistente Codestruktur.
+  Nachvollziehbare Konventionen und Entscheidungshistorie.
+
+| Potenzieller Investor (Kaviarherstellung)
+| Professionelle technische Basis. Nachvollziehbare Roadmap und Skalierungsstrategie.
+  Transparenz über technische Risiken und Schulden (Kapitel 11).
+
+| Hosting-/Cloud-Anbieter
+| Standardisierte Deployment-Artefakte. Klare Betriebsanforderungen (Ressourcen, Monitoring, Backup).
+  Das Hosting wird im MVP vollständig ausgelagert.
+
+| Plattformteilnehmer
+| Zuverlässiger und vertraulicher Marktplatz. Verbindliche Contracts, die nicht manipuliert werden können.
+  Nachvollziehbarer Verifizierungsprozess als Vertrauensgrundlage.
+|===
+
+==== Empfohlene zukünftige Stakeholder
+
+Die folgenden Rollen sind aktuell nicht besetzt, sollten aber im weiteren Projektverlauf einbezogen werden:
+
+UX-Designer::
+Die Plattform richtet sich an Geschäftsleute (Hotels, Restaurants, Wiederverkäufer), die nicht zwingend
+technisch versiert sind. Ein dedizierter UX-Designer stellt sicher, dass die Oberfläche auch ohne Schulung
+intuitiv bedienbar ist — besonders kritisch für den Verifizierungsprozess und das Order-Management.
+
+Rechtsbeistand::
+CX hält verbindliche Contracts zwischen Dritten fest und verarbeitet Geschäftsdokumente. Die regulatorische
+Einordnung ist noch offen (siehe Kapitel 11). Ein Rechtsbeistand sollte spätestens vor dem produktiven
+Betrieb einbezogen werden, um DSGVO-Konformität, vertragsrechtliche Anforderungen und ggf.
+branchenspezifische Vorschriften zu klären.
+
+Pilotkunden::
+Frühes Feedback von realen Marktteilnehmern (z.{nbsp}B. ein Hotel und ein Kaviarlieferant) validiert,
+ob die Plattform den tatsächlichen Arbeitsablauf im Kaviarhandel abbildet. Pilotkunden decken
+Lücken in den Anforderungen auf, bevor die Entwicklung zu weit fortgeschritten ist.

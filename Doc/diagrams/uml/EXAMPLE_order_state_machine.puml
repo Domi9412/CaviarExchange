@@ -1,0 +1,19 @@
+@startuml exampleOrderLifecycle
+title Order Lifecycle (Draft)
+
+[*] --> Created
+Created --> Pending : submit
+Pending --> PartiallyFilled : match partial
+Pending --> Filled : match full
+PartiallyFilled --> Filled : match remaining
+Pending --> Cancelled : cancel
+PartiallyFilled --> Cancelled : cancel remaining
+Pending --> Expired : ttl reached
+
+state Filled {
+  [*] --> Settling
+  Settling --> Settled : settlement ok
+  Settling --> SettlementFailed : settlement failed
+}
+
+@enduml

@@ -1,0 +1,63 @@
+@startuml
+title 🌿 Prozess 3 – Angebotsanlage durch Seller/Manufacturer
+
+skinparam shadowing false
+skinparam roundcorner 14
+skinparam activity {
+  BackgroundColor #E8F0FE
+  BorderColor #2C65A8
+}
+skinparam note {
+  BackgroundColor #FFF7CC
+  BorderColor #E0B000
+}
+skinparam swimlane {
+  BorderColor #999999
+}
+
+|Participant|
+start
+:Neue Sell Order erstellen;
+note right
+- System legt Angebotsobjekt an
+- Status: "Entwurf"
+end note
+:Allgemeine Produktinformationen einpflegen;
+note right
+- Störart (Beluga, Imperial, Ossetra, Royal Black)
+- Haltbarkeit
+- CITES-Kategorie
+- Herkunftsland (ableitbar durch CITES)
+end note
+:Spezifische Produktinformationen einpflegen;
+note right
+- Qualität, Verarbeitung, Verpackung, Verkaufseinheit
+- Verfügbare Gesamtmenge
+- Mindestabnahme, Teillieferungen
+end note
+:Preislogik festlegen;
+note right
+- Fixer Preis oder variabler Preis
+end note
+
+|Plattform / System|
+if (Alle Pflichtfelder ausgefüllt?) then (✅ Ja)
+  :Sell Order veröffentlichen;
+  :Status = "aktiv";
+  stop
+else (❌ Nein)
+  |Participant|
+  :Feedback erhalten;
+  note right
+  - Status bleibt "Entwurf"
+  - Maximal 5 Entwürfe pro Participant
+  end note
+  :Daten nachbessern;
+  ->|Plattform / System|
+endif
+
+|Participant|
+:Sell Order nachträglich ändern / pausieren / stornieren;
+
+stop
+@enduml

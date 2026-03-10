@@ -1,0 +1,128 @@
+= ADR-0003: Monorepo-Strategie für Dokumentation und Anwendungscode
+:status: akzeptiert
+:datum: 2026-02-11
+:entscheider: Architekt
+:tags: Architektur, Repository, Tooling, KI
+
+== Kontext
+
+Die Architekturdokumentation von CXC wird gemäß ADR-0001 (Docs-as-Code) und ADR-0002 (arc42)
+als strukturiertes, versioniertes Wissen gepflegt. Dieses Wissen umfasst Qualitätsziele,
+Constraints, Architekturentscheidungen (ADRs/DDs), ein Domänenglossar und Laufzeitsichten.
+
+Im Projekt wird KI-gestütztes Arbeiten mit Claude Code als agentischem Werkzeug eingesetzt
+(vgl. Anhang: Begründung Nutzung Claude Code). Claude Code arbeitet kontextgebunden innerhalb
+eines Repositories — Dateien außerhalb des aktiven Arbeitsverzeichnisses sind nicht automatisch
+verfügbar.
+
+Damit stellt sich die Frage: **Soll die Dokumentation in einem separaten Repository verbleiben
+oder zusammen mit dem Anwendungscode in einem Monorepo geführt werden?**
+
+Die Entscheidung hat direkte Auswirkungen auf:
+
+* die Verfügbarkeit von Architekturwissen während der Implementierung,
+* die Synchronisation zwischen Dokumentation und Code,
+* den operativen Workflow (CI/CD, Branching, Releases),
+* die Effektivität KI-gestützter Entwicklung.
+
+== Entscheidung
+
+Dokumentation und Anwendungscode werden in einem gemeinsamen Repository (Monorepo) geführt.
+
+Die Struktur sieht eine klare Verzeichnistrennung vor (z.{nbsp}B. `/docs` und `/app`).
+CI/CD-Pipelines werden über Path-Filter getrennt, sodass Dokumentations- und
+Anwendungs-Builds unabhängig voneinander auslösen.
+
+Die Dokumentation wird **nicht** mit der Anwendung deployed.
+
+Solange das Anwendungs-Repository noch nicht existiert, verbleibt die Dokumentation
+im bestehenden separaten Repository. Die Migration erfolgt bei Erstellung des App-Repositories.
+
+== Betrachtete Alternativen
+
+=== Separates Dokumentations-Repository (aktueller Zustand)
+
+Beschreibung:
+Dokumentation und Anwendungscode leben in getrennten Git-Repositories mit jeweils
+eigener CI/CD-Pipeline.
+
+Vorteile:
+
+* Unabhängiger Lebenszyklus — Doku-Commits verschmutzen nicht die App-Historie
+* Eigene CI/CD ohne Path-Filter
+* Konzeptionell saubere Trennung
+
+Nachteile:
+
+* *Wissensbruch bei der Implementierung* — Architekturwissen (Qualitätsziele, Constraints, ADRs,
+  Glossar) ist im App-Repository unsichtbar, genau dann, wenn es am meisten gebraucht wird
+* *Doku-Drift* — Ohne gemeinsamen Commit-Kontext werden Dokumentationsanpassungen bei
+  Code-Änderungen leicht vergessen; bei einem 1-Personen-Team gibt es niemanden, der das auffängt
+* *Doppelter Workflow-Overhead* — Zwei Repos, zwei Branches, zwei PRs, zwei Pipelines
+* *Eingeschränkte KI-Integration* — Claude Code hat keinen automatischen Zugriff auf das
+  Doku-Repository; Workaround via `--add-dir` erfordert manuelles Setup pro Session
+* *Versionierungslücke* — Schwer nachvollziehbar, welcher Doku-Stand zu welchem Code-Stand gehört
+
+=== Git Submodule
+
+Beschreibung:
+Das Dokumentations-Repository wird als Git Submodule in das App-Repository eingebunden.
+
+Vorteile:
+
+* Trennung bleibt formal erhalten
+* Doku ist als Unterverzeichnis im App-Repo sichtbar
+
+Nachteile:
+
+* *Schlechte KI-Tool-Unterstützung* — Claude Code ignoriert Submodule-Inhalte bei Suche und
+  Indexierung (bekannte Issues: anthropics/claude-code#7852, #15192)
+* Notorisch umständlich: explizites Update, Detached HEAD, fehleranfällig bei Clone/Pull
+* Zusätzliche Komplexität in CI/CD-Pipelines
+* Für ein 1-Personen-Team unverhältnismäßiger Wartungsaufwand
+
+=== Monorepo mit Verzeichnistrennung (gewählt)
+
+Beschreibung:
+Dokumentation und Anwendungscode im selben Repository, getrennt über Verzeichnisstruktur
+(z.{nbsp}B. `/docs`, `/app`). CI/CD-Pipelines nutzen Path-Filter für unabhängige Builds.
+
+Vorteile:
+
+* *Architekturwissen immer verfügbar* — Claude Code sieht Qualitätsziele, Constraints, ADRs
+  und Glossar automatisch, wenn am Code gearbeitet wird
+* *Kein Doku-Drift* — Dokumentationsanpassungen können im selben Commit wie Code-Änderungen
+  erfolgen
+* *Ein Workflow* — Ein Repository, ein Branch-Modell, ein PR-Prozess
+* *Atomare Änderungen* — Code-Änderung + zugehörige ADR/DD in einem Commit möglich
+* *Volle KI-Integration* — Kein manuelles Setup, kein `--add-dir`, kein Submodule-Workaround
+
+Nachteile:
+
+* Gemischte Git-Historie (filterbar via `git log -- docs/` bzw. `git log -- app/`)
+* Einmaliger Setup-Aufwand für Path-basierte CI/CD-Pipelines
+* Doku-Fix während App-Arbeit erfordert Branch-Wechsel oder Mischung im Feature-Branch
+
+== Konsequenzen
+
+=== Positive Auswirkungen
+
+* Architekturwissen informiert Implementierungsentscheidungen direkt und ohne Medienbruch
+* KI-gestützte Entwicklung profitiert vom vollständigen Projektkontext
+* Dokumentation bleibt synchron mit dem Code — ein Repository, eine Wahrheit
+* Geringerer operativer Overhead für ein 1-Personen-Team
+* Feature-bezogene Doku-Änderungen sind im selben PR reviewbar
+
+=== Negative Auswirkungen
+
+* Einmalige Migration des Doku-Repositories bei Erstellung des App-Repos erforderlich
+* CI/CD-Pipelines müssen Path-Filter korrekt konfigurieren (einmaliger Aufwand)
+* Git-Historie enthält sowohl Doku- als auch Code-Commits
+
+=== Maßnahmen
+
+* Klare Verzeichnisstruktur etablieren (`/docs`, `/app` oder vergleichbar)
+* Path-Filter in GitHub Actions einrichten (Doku-Build nur bei `docs/**`-Änderungen,
+  App-Build nur bei `app/**`-Änderungen)
+* `.dockerignore` / Build-Konfiguration so gestalten, dass Doku-Dateien nicht im
+  App-Deployment-Artefakt landen

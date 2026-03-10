@@ -1,0 +1,20 @@
+// Gemeinsame Attribute
+:project-name: Caviar Exchange (CX)
+:doc-owner: Architecture Team
+:revnumber: 0.1
+:revdate: {localdate}
+:icons: font
+:source-highlighter: highlightjs
+:sectnums:
+:toc: left
+:toclevels: 3
+
+// Pfade
+:diagrams-dir: ../diagrams
+:adr-dir: ../decisions/adr
+:dd-dir: ../decisions/dd
+:practices: ../practices
+
+// Kroki (Diagramm-Rendering)
+:kroki-default-format: svg
+:imagesdir: images

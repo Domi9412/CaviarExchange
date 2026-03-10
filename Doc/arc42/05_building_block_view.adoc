@@ -1,0 +1,712 @@
+include::../styles/attributes.adoc[]
+
+[[section-building-block-view]]
+== Bausteinsicht
+
+Dieses Kapitel beschreibt die statische Zerlegung des Backend-Systems in seine fachlichen Bausteine.
+Die Container-Zerlegung der Gesamtplattform (Landing Page, Web App, Backend, Datenbank) ist in
+<<section-system-scope-and-context,Kapitel 3>> dokumentiert — dieses Kapitel beginnt auf der nächsten
+Detailstufe und öffnet den Backend-Container als White Box.
+
+Die Zerlegung orientiert sich an den fachlichen Geschäftsprozessen
+(<<section-runtime-view,Kapitel 6>>) und wird als Spring Modulith mit erzwungenen Modulgrenzen
+umgesetzt (ADR-0005). Jedes Modul folgt intern der Hexagonalen Architektur (ADR-0006) —
+die interne Modulstruktur wird in Ebene 2 beschrieben.
+
+=== Ebene 1: Backend-Module
+
+==== Whitebox Backend
+
+Die fachliche Domäne der Caviar Exchange wird in sechs Module zerlegt. Jedes Modul kapselt einen
+abgeschlossenen Geschäftsbereich mit eigener Domänenlogik und stellt eine definierte öffentliche API
+(Primary Port) für andere Module bereit. Direkte Zugriffe auf Modul-Interna sind durch
+`ApplicationModules.verify()` unterbunden (ADR-0005).
+
+NOTE: Diese Modulstruktur entspricht dem MVP (Meilensteine 2–4). In nachfolgenden Ausbaustufen
+werden weitere Module ergänzt — insbesondere ein *Auctions*-Modul für die Auktionsfunktion (F9,
+Stufe 2), das über den `ContractService` verbindliche Contracts erzeugt.
+
+*Motivation:* Die Modulgrenzen folgen den fachlichen Prozessgrenzen — Identität und Verifizierung,
+Handel (Orders + Matching), Vertragsverhandlung, verbindliche Contracts, Abwicklung und
+Gebührenabrechnung sind unabhängige
+Geschäftsbereiche mit unterschiedlichen Lifecycles und Invarianten. Der Matching-Algorithmus ist als
+Domain Service in das Orders-Modul integriert, da er ohne Domain Events eine reine Query auf aktive
+Orders darstellt und keine eigene Persistenz benötigt. Das Contracts-Modul wurde aus dem
+Deals-Modul herausgelöst, da ein Contract einen eigenständigen Lifecycle besitzt und zukünftig von
+mehreren Erzeugerpfaden gespeist wird (Deals, Auktionen).
+
+[plantuml,format=svg]
+....
+@startuml backend_modules
+title Bausteinsicht Ebene 1 — Backend-Module und ihre Abhaengigkeiten
+
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontSize 12
+skinparam rectangle {
+  BackgroundColor #438DD5
+  FontColor #ffffff
+  BorderColor #2E6DA4
+}
+skinparam component {
+  BackgroundColor #E8F0FE
+  FontColor #000000
+  BorderColor #2C65A8
+}
+skinparam database {
+  BackgroundColor #999999
+  FontColor #ffffff
+  BorderColor #777777
+}
+
+rectangle "Backend (Spring Boot / Kotlin — Spring Modulith)" as backend {
+  component "Identity\nParticipant-Verwaltung,\nBusiness-Management,\nVerifizierung (KYB/KYC)" as identity
+  component "Orders\nBuy/Sell Orders.\nMatching-Algorithmus" as orders
+  component "Deals\nDeal Draft, Verhandlung,\nBestaetigung" as deals
+  component "Contracts\nVerbindliche Vertraege.\nContractSnapshot, Preishistorie" as contracts
+  component "Fulfillment\nLieferung, Abnahme,\nDispute-Handling (Stufe 3)" as fulfillment
+  component "Billing\nGebuehrenberechnung,\nBillingProfile, Rechnungen" as billing
+}
+
+database "Datenbank\n[SQL / JDBC]\nPersistenz fuer alle Module" as mainDb
+rectangle "E-Mail-Service\nBenachrichtigungen" as emailService #999999
+
+orders --> identity : "Prueft Verifizierungsstatus [sync]"
+deals --> orders : "Liest Order-Daten,\naendert Order-Status [sync]"
+deals --> identity : "Liest Business-Daten [sync]"
+deals --> contracts : "Erzeugt Contract\nbei Bestaetigung [sync]"
+fulfillment --> contracts : "Liest Contract-Daten [sync]"
+billing --> contracts : "Liest Contract-Daten\nfuer Gebuehr [sync]"
+
+identity --> mainDb : "SQL / JDBC"
+orders --> mainDb : "SQL / JDBC"
+deals --> mainDb : "SQL / JDBC"
+contracts --> mainDb : "SQL / JDBC"
+fulfillment --> mainDb : "SQL / JDBC"
+billing --> mainDb : "SQL / JDBC"
+identity --> emailService : "REST API"
+deals --> emailService : "REST API"
+
+legend right
+  |= Legende |
+  | Rechteck = Modul (Component) |
+  | Durchgezogen = Abhaengigkeit |
+endlegend
+
+@enduml
+....
+
+==== Enthaltene Bausteine
+
+[cols="2,4,3", options="header"]
+|===
+| Baustein | Verantwortlichkeit | Schnittstellen (Primary Ports)
+
+| Identity
+| Participant-Verwaltung, Zuordnung zu Businesses, Business-Management und Verwaltung der
+  Business-Verifizierung (KYB/KYC) mit Dokumenten-Upload im Verification Center.
+  Verwaltet den Verifizierungsstatus eines Business (Nicht verifiziert → Buyer verifiziert →
+  Seller verifiziert; Abgelehnt).
+| `IdentityService` (Commands: Registrierung, Verifizierungsantrag) +
+  `IdentityQueryService` (Queries: Verifizierungsstatus, Participant-/Business-Daten)
+
+| Orders
+| Erstellung und Verwaltung von Buy Orders und Sell Orders mit Produktparametern (Sorte, Menge,
+  Haltbarkeit, CITES-Kategorie). Enthält den Matching-Algorithmus als Domain Service, der
+  kompatible Gegenorders anhand harter und weicher Kriterien ermittelt. Orders bleiben aktiv,
+  solange kein bestätigter Deal zustande kommt.
+| `OrderService` (Commands: Order erstellen/ändern) +
+  `OrderQueryService` (Queries: aktive Orders, Matches für ein Business)
+
+| Deals
+| Verwaltung des Deal-Lifecycles bis zur Bestätigung: Ein Participant initiiert manuell einen
+  Deal Draft basierend auf einem Match. Die Verhandlung (Offer, CounterOffer, Annahme) findet
+  innerhalb dieses Moduls statt. Bei Bestätigung beider Parteien erzeugt das Modul über den
+  `ContractService` einen verbindlichen Contract im Contracts-Modul und aktualisiert die
+  betroffenen Orders im Orders-Modul. Der Deal hält den `initialPrice` (Preis zum Zeitpunkt
+  des Deal-Starts) fest. Alle weiteren Daten (Business-Namen, Produktparameter) werden live
+  aus den Modulen Identity und Orders gelesen.
+| `DealService` (Commands: Deal Draft erstellen, verhandeln, bestätigen) +
+  `DealQueryService` (Queries: Deals eines Business)
+
+| Contracts
+| Verwaltung verbindlicher Verträge zwischen zwei Businesses. Ein Contract entsteht durch
+  Bestätigung eines Deal Drafts (Deals-Modul) — in Stufe 2 zusätzlich durch Auktionsende
+  (Auctions-Modul, F9). Enthält einen unveränderlichen ContractSnapshot mit den vereinbarten
+  Konditionen und Business-Daten. Zentrale Anlaufstelle für alle Contract-Abfragen (z.{nbsp}B.
+  „Alle Contracts eines Business") sowie die Preishistorie abgeschlossener Trades (F4).
+  Integrationspunkt für die Plattformgebühr (<<plattformgebuehren,Kapitel 8>>).
+| `ContractService` (Commands: Contract erstellen) +
+  `ContractQueryService` (Queries: Contracts eines Business, Contract-Details, Preishistorie)
+
+| Fulfillment
+| Abwicklung bestätigter Contracts: Lieferung, Versandbestätigung, Abnahme durch den Buyer,
+  Dispute-Handling bei Beanstandungen.
+| `FulfillmentService` (Commands: Versand melden, Abnahme bestätigen, Dispute eröffnen) +
+  `FulfillmentQueryService` (Queries: Fulfillment-Status)
+
+| Billing
+| Gebührenberechnung und Rechnungserstellung für die Plattformgebühr (F5). Verwaltet
+  individuelle Gebührensätze pro Business (`BillingProfile`, durch Admin konfigurierbar).
+  Berechnet die Gebühr bei Abschluss eines Contracts und erstellt Rechnungen. Im MVP
+  rechnungsbasiert (Adapter für Rechnungs-Export), langfristig über PSP-Adapter automatisiert
+  (<<plattformgebuehren,Kapitel 8>>).
+| `BillingService` (Commands: BillingProfile anlegen/ändern, Gebühr berechnen) +
+  `BillingQueryService` (Queries: Rechnungen eines Business, BillingProfile-Details)
+|===
+
+==== Wichtige Schnittstellen zwischen Modulen
+
+Die Module kommunizieren ausschließlich über ihre Primary Ports (öffentliche APIs).
+Synchrone Aufrufe sind der Standard — Domain Events werden bewusst nicht eingesetzt
+(<<ddd-patterns,Kapitel 8>>). Lesezugriffe nutzen separate Query-Ports nach dem CQRS-Muster
+(DD-0004).
+
+[cols="3,2,4", options="header"]
+|===
+| Abhängigkeit | Richtung | Begründung
+
+| Orders → Identity
+| Synchroner Aufruf
+| Beim Erstellen einer Order prüft das Orders-Modul über den `IdentityQueryService`, ob das
+  Business des Participants den erforderlichen Verifizierungsstatus besitzt (Buyer-verifiziert
+  für Buy Orders, Seller-verifiziert für Sell Orders).
+
+| Deals → Orders
+| Synchroner Aufruf
+| Das Deals-Modul liest Order-Daten (Produktparameter, Preis, Menge) über den
+  `OrderQueryService` für die Anzeige während der Verhandlung. Bei Deal-Bestätigung wird der
+  Order-Status über den `OrderService` aktualisiert, sodass bestätigte Orders aus den Matches
+  anderer Participants verschwinden.
+
+| Deals → Identity
+| Synchroner Aufruf
+| Das Deals-Modul liest Business-Daten (Name, Verifizierungsstufe) über den
+  `IdentityQueryService` — für die Anzeige während der Verhandlung und zur Übergabe an den
+  `ContractService` bei Deal-Bestätigung.
+
+| Deals → Contracts
+| Synchroner Aufruf
+| Bei Bestätigung beider Parteien erzeugt das Deals-Modul über den `ContractService` einen
+  verbindlichen Contract. Die relevanten Daten (Produkt, Menge, Preis, Business-Daten) werden
+  live aus Orders und Identity gelesen und als Parameter übergeben.
+
+| Fulfillment → Contracts
+| Synchroner Aufruf
+| Das Fulfillment-Modul liest die Contract-Daten (Produkt, Menge, Parteien) über den
+  `ContractQueryService`. Alle benötigten Informationen sind im ContractSnapshot enthalten —
+  ein Zugriff auf Orders, Deals oder Identity ist nicht nötig.
+
+| Billing → Contracts
+| Synchroner Aufruf
+| Das Billing-Modul liest Contract-Daten (Preis, Menge, beteiligte Businesses) über den
+  `ContractQueryService`, um die Plattformgebühr zu berechnen und Rechnungen zu erstellen.
+|===
+
+NOTE: Während der Verhandlung (Deal Draft) bleibt die zugehörige Order aktiv und für andere
+Participants sichtbar — mehrere parallele Deal-Verhandlungen zur selben Order sind möglich.
+Erst bei Bestätigung beider Parteien wird die Order aus den Matches entfernt. Der genaue
+Zustandsautomat für Deal Drafts wird gesondert erarbeitet.
+
+=== Ebene 2: Modulinterna
+
+Jedes Modul folgt intern der Hexagonalen Architektur (ADR-0006) mit einer einheitlichen
+Paketstruktur (`domain/`, `application/`, `port/`, `adapter/`). Die gemeinsamen
+Strukturierungskonventionen sind in <<ddd-patterns,Kapitel 8>> beschrieben — dieses Kapitel
+fokussiert auf die **fachlichen Bausteine** pro Modul: Aggregates, Value Objects und
+Domain Services.
+
+Das vollständige Datenmodell wird von Beginn an implementiert — auch Bausteine, die erst
+in späteren Ausbaustufen aktiv genutzt werden (<<release-strategie,Release-Strategie>>).
+Dadurch entfallen aufwendige Schema-Migrationen zwischen den Stufen.
+
+==== Whitebox Identity
+
+Das Identity-Modul enthält zwei unabhängige Aggregates: Participant und Business.
+Die Trennung ergibt sich aus den unabhängigen Lifecycles — ein Participant existiert auch
+ohne Business-Zuordnung (Guest), und ein Business durchläuft eine eigene
+Verifizierungs-Zustandsmaschine (<<zustandsmaschinen,Kapitel 8>>).
+
+[cols="2,2,5", options="header"]
+|===
+| Baustein | Typ | Verantwortlichkeit
+
+| Participant
+| Aggregate
+| Repräsentiert einen registrierten Nutzer der Plattform. Verwaltet Basisdaten (Name, E-Mail),
+  Registrierungsstatus (ausstehend → freigeschaltet → abgelehnt) und die optionale Zuordnung
+  zu einem Business über `BusinessId`. Die Rolle des Participants (Guest, Buyer, Seller) ergibt
+  sich implizit aus der Verifizierungsstufe des zugeordneten Business
+  (<<rollenmodell,Kapitel 8>>).
+
+| Business
+| Aggregate
+| Repräsentiert eine organisatorische Entität (juristische Person). Verwaltet Unternehmensdaten
+  (Firmenname, Rechtsform, Registrierungsdaten), den Verifizierungsstatus als Zustandsmaschine
+  (Nicht verifiziert → Buyer verifiziert → Seller verifiziert; Abgelehnt) und die zugehörigen
+  Verifizierungsdokumente.
+
+| VerificationDocument
+| Value Object
+| Unveränderliches Dokument mit Typ (Gewerbenachweis, CITES, Zertifikat, …), Ablaufdatum und
+  Prüfstatus. Gehört zum Business-Aggregate. Bei Ablauf eines Dokuments kann eine Rückstufung
+  der Verifizierungsstufe erfolgen.
+|===
+
+==== Whitebox Orders
+
+Das Orders-Modul enthält zwei separate Aggregates für Sell Orders und Buy Orders. Beide
+verwenden das gemeinsame Value Object `ProductParameters` als fachliche Produktsprache —
+die Produktparameter sind der zentrale Abgleichspunkt für das spätere Matching (F6).
+Die Trennung in zwei Aggregates spiegelt die unterschiedlichen Pflichtfelder, Constraints
+und Lifecycles wider.
+
+[cols="2,2,5", options="header"]
+|===
+| Baustein | Typ | Verantwortlichkeit
+
+| SellOrder
+| Aggregate
+| Verkaufsauftrag eines Sellers mit konkreten Produktdetails und Preislogik. Durchläuft einen
+  Lifecycle (Entwurf → Aktiv → …). Enthält Produktparameter, Preislogik (fix/variabel),
+  verfügbare Gesamtmenge und Haltbarkeitsdatum. Deaktiviert sich automatisch bei
+  Überschreitung des Haltbarkeitsdatums.
+
+| BuyOrder
+| Aggregate
+| Kaufauftrag eines Buyers mit gewünschten Produktspezifikationen und Preisrahmen. Enthält
+  Produktparameter als Suchkriterien, Preisbeschränkungen (Zielpreis oder Preisrange),
+  Lieferbedingungen und Dringlichkeit. Lebensdauer konfigurierbar.
+
+| ProductParameters
+| Value Object (shared)
+| Gemeinsame Produktsprache für Buy und Sell Orders: Kaviarsorte, Menge (`Quantity`),
+  Haltbarkeit, CITES-Kategorie, Qualitätsstufe, Verpackungsform. Wird von beiden
+  Order-Aggregates verwendet.
+
+| Money
+| Value Object
+| Betrag + Währung. Ersetzt rohe `BigDecimal`-Werte in der gesamten Domäne.
+
+| Quantity
+| Value Object
+| Menge + Einheit (z.{nbsp}B. kg, Stück). Verhindert Verwechslungen zwischen
+  verschiedenen Maßeinheiten.
+
+| MatchingService
+| Domain Service
+| Findet kompatible Gegenorders anhand harter Kriterien (Produktspezifikation,
+  Verifizierungsstatus, Verfügbarkeit) und bewertet weiche Faktoren (Preisnähe,
+  Herkunftspräferenz, Resthaltbarkeit). +
+  _Stufe 2 — im MVP browst der Buyer die Sell Orders manuell. Der MatchingService
+  wird in Stufe 2 aktiviert, das Datenmodell ändert sich nicht._
+|===
+
+==== Whitebox Deals
+
+Das Deals-Modul enthält ein zentrales Aggregate `Deal`, das den Verhandlungs-Lifecycle
+bis zur Bestätigung verwaltet. Während der Verhandlung liest das Modul Order- und
+Business-Daten live aus den Modulen Orders und Identity. Nur der `initialPrice`
+(Preis zum Zeitpunkt des Deal-Starts) wird im Deal eingefroren — alle anderen Daten
+bleiben aktuell. Bei Bestätigung beider Parteien delegiert das Modul die
+Contract-Erzeugung an das Contracts-Modul, das den vollständigen ContractSnapshot erstellt.
+
+[cols="2,2,5", options="header"]
+|===
+| Baustein | Typ | Verantwortlichkeit
+
+| Deal
+| Aggregate
+| Zentrales Aggregate für den Deal-Lifecycle: Draft → Verhandlung → Confirmed.
+  Referenziert die `SellOrderId` (immer vorhanden) und optional eine `BuyOrderId`
+  (bei Deals aus dem Matching). Hält den `initialPrice` (Preis zum Zeitpunkt des
+  Deal-Starts) als eingefrorenes Value Object fest — die Verhandlungsbasis darf sich
+  nicht durch spätere Order-Änderungen verschieben. Alle weiteren Daten (Business-Namen,
+  Produktparameter) werden live gelesen. Bei Bestätigung beider Parteien wird über den
+  `ContractService` ein Contract im Contracts-Modul erzeugt. +
+  Nach Bestätigung (Confirmed) ist der Deal eingefroren — der Zustandsautomat lässt keine
+  Mutationen mehr zu (Verhandlungshistorie und initialPrice bleiben unveränderlich). +
+  _Im MVP nutzt der Buyer den vereinfachten Pfad (Draft → Confirm ohne Verhandlung).
+  In Stufe 2 wird die Verhandlungs-UI (Offer/CounterOffer) freigeschaltet._
+
+| NegotiationEntry
+| Value Object
+| Einzelner Verhandlungsschritt: welche Partei, welche Änderungsvorschläge, Zeitstempel.
+  Ermöglicht eine vollständige, nachvollziehbare Verhandlungshistorie. +
+  _Stufe 2 — im MVP nicht genutzt, aber im Datenmodell vorhanden._
+|===
+
+Der Zustandsautomat für den Deal-Lifecycle definiert sechs Status mit erlaubten Übergängen:
+
+[plantuml,format=svg]
+....
+@startuml deal_lifecycle_state_machine
+title Deal-Lifecycle — Zustandsautomat
+
+[*] --> Draft : Buyer initiiert\nDeal-Intent
+
+state "Draft" as Draft {
+}
+
+state "InNegotiation" as InNegotiation {
+}
+
+state "AwaitingConfirmation" as AwaitingConfirmation {
+}
+
+state "Confirmed" as Confirmed {
+}
+
+state "Expired" as Expired {
+}
+
+state "Cancelled" as Cancelled {
+}
+
+' === MVP-Pfad (vereinfacht, ohne Verhandlung) ===
+Draft --> AwaitingConfirmation : Buyer akzeptiert\nParameter (MVP)
+
+' === Stufe-2-Pfad (mit Verhandlung) ===
+Draft --> InNegotiation : Partei schlägt\nÄnderung vor (Stufe 2)
+InNegotiation --> InNegotiation : Offer / CounterOffer\n(NegotiationEntry)
+InNegotiation --> AwaitingConfirmation : Beide Parteien\nakzeptieren Parameter
+
+' === Bestätigung ===
+AwaitingConfirmation --> AwaitingConfirmation : Erste Partei bestätigt
+AwaitingConfirmation --> Confirmed : Zweite Partei bestätigt
+
+' === Abschluss ===
+Confirmed --> [*] : Contract erzeugt\nvia ContractService
+
+' === Abbruch & Timeout ===
+Draft --> Cancelled : Buyer oder Seller\nbricht ab
+Draft --> Expired : Gültigkeitsdauer\nabgelaufen
+InNegotiation --> Cancelled : Buyer oder Seller\nbricht ab
+InNegotiation --> Expired : Gültigkeitsdauer\nabgelaufen
+AwaitingConfirmation --> Cancelled : Buyer oder Seller\nbricht ab
+AwaitingConfirmation --> Expired : Gültigkeitsdauer\nabgelaufen
+
+note right of Draft
+  Systemseitig erzeugt.
+  Enthält initialPrice
+  (eingefrorener Preis aus Order).
+  Order bleibt aktiv.
+end note
+
+note right of InNegotiation
+  Stufe 2 — im MVP
+  nicht genutzt, aber im
+  Datenmodell vorhanden.
+end note
+
+note right of AwaitingConfirmation
+  Beide Parteien müssen
+  unabhängig bestätigen.
+  Reihenfolge beliebig.
+end note
+
+note right of Confirmed
+  Eingefroren — keine
+  Mutationen mehr möglich.
+  Contract wird erzeugt.
+end note
+
+note bottom of Expired
+  Automatisch durch
+  Gültigkeitsdauer.
+  Orders bleiben bestehen.
+end note
+
+note bottom of Cancelled
+  Manueller Abbruch
+  durch eine Partei.
+  Orders bleiben bestehen.
+end note
+
+@enduml
+....
+
+*MVP-Pfad*: Draft → AwaitingConfirmation → Confirmed (ohne Verhandlung). +
+*Stufe-2-Pfad*: Draft → InNegotiation → AwaitingConfirmation → Confirmed (mit Offer/CounterOffer). +
+Das vollständige Datenmodell ist ab MVP vorhanden — die Zustandsmaschine unterstützt beide Pfade
+ohne Schema-Änderung.
+
+==== Whitebox Contracts
+
+Das Contracts-Modul verwaltet verbindliche Verträge zwischen zwei Businesses. Ein Contract
+entsteht durch Bestätigung eines Deal Drafts — in Stufe 2 zusätzlich durch Auktionsende
+(Auctions-Modul, F9). Das Modul ist bewusst als eigenständiger Baustein modelliert, da ein
+Contract einen eigenen Lifecycle besitzt und von mehreren Erzeugerpfaden gespeist wird.
+
+[cols="2,2,5", options="header"]
+|===
+| Baustein | Typ | Verantwortlichkeit
+
+| Contract
+| Aggregate
+| Verbindliche Vereinbarung zwischen zwei Businesses. Enthält einen `ContractSnapshot`
+  mit den eingefrorenen Konditionen und Business-Daten. Referenziert die Herkunft über
+  eine `DealId` (bei Contracts aus dem Deal-Pfad) — in Stufe 2 zusätzlich über eine
+  `AuctionId`. +
+  Ein Contract ist nach Erstellung unveränderlich (Qualitätsziel Integrität, Prio 3).
+  Zentrale Anlaufstelle für alle vertragsbezogenen Abfragen und die Preishistorie (F4).
+
+| ContractSnapshot
+| Value Object
+| Unveränderlicher Datenabzug zum Zeitpunkt der Contract-Erstellung. Enthält die
+  vereinbarten Produktparameter, Preis, Menge sowie die Business-Daten beider
+  Parteien (Name, Verifizierungsstufe). Macht das Contracts-Modul für alle
+  Leseoperationen autonom — kein Rückgriff auf Deals, Orders oder Identity nötig.
+|===
+
+==== Whitebox Fulfillment
+
+Das Fulfillment-Modul kapselt die operative Abwicklung bestätigter Contracts. Im MVP
+werden Zahlung und Logistik außerhalb der Plattform abgewickelt — das Modul wird erst
+in Stufe 3 implementiert (<<release-strategie,Release-Strategie>>).
+
+[cols="2,2,5", options="header"]
+|===
+| Baustein | Typ | Verantwortlichkeit
+
+| Fulfillment
+| Aggregate
+| Verwaltet den Abwicklungsstatus eines bestätigten Contracts: Lieferung,
+  Versandbestätigung, Abnahme durch den Buyer, Dispute-Handling.
+  Referenziert den `ContractId` und nutzt die Contract-Daten aus dem `ContractSnapshot`. +
+  _Stufe 3 — Zustandsautomat und interne Struktur (z.{nbsp}B. Fulfillment-Linien
+  für Teillieferungen) werden mit der Implementierung erarbeitet._
+|===
+
+==== Whitebox Billing
+
+Das Billing-Modul verwaltet die Plattformgebühren (F5). Es enthält ein `BillingProfile`
+pro Business mit dem individuellen Gebührensatz (durch Admin konfigurierbar) und erstellt
+`Invoice`-Einträge bei Abschluss eines Contracts. Im MVP delegiert es an einen
+Rechnungs-Adapter (Export), langfristig an einen PSP-Adapter
+(<<plattformgebuehren,Kapitel 8>>).
+
+[cols="2,2,5", options="header"]
+|===
+| Baustein | Typ | Verantwortlichkeit
+
+| BillingProfile
+| Aggregate
+| Individueller Gebührensatz für ein Business. Enthält den Prozentsatz, der pro Trade
+  berechnet wird, sowie Audit-Daten (konfiguriert durch Admin, Zeitstempel). Wird über
+  `BusinessId` referenziert. Der Admin kann den Prozentsatz jederzeit anpassen — bestehende
+  Rechnungen bleiben unverändert.
+
+| Invoice
+| Aggregate
+| Repräsentiert eine berechnete Plattformgebühr für einen bestimmten Contract. Enthält
+  den Gebührenbetrag (`Money`), den referenzierten `ContractId`, das belastete `BusinessId`
+  und den Rechnungsstatus (erstellt → versendet → bezahlt / überfällig). +
+  _Im MVP wird die Rechnung exportiert (PDF/E-Mail). In Stufe 2 wird der PSP-Adapter
+  den Zahlungseinzug automatisieren._
+|===
+
+==== Übergreifendes Entity-Diagramm
+
+Das folgende Diagramm zeigt alle Aggregates und ihre wichtigsten Value Objects, gruppiert
+nach Modulen. Gestrichelte Pfeile markieren Cross-Modul-Referenzen über Typed IDs — es
+gibt keine direkten Objektreferenzen zwischen Modulen.
+
+[plantuml,format=svg]
+....
+@startuml entity_overview
+title Entity-Uebersicht — Aggregates und Value Objects nach Modulen
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam class {
+  BackgroundColor<<aggregate>> #FEFECE
+  BackgroundColor<<valueobject>> #E8F5E9
+  BackgroundColor<<domainservice>> #E3F2FD
+}
+
+' === Identity Modul ===
+package "identity" as ident #F5F5F5 {
+  class Participant <<aggregate>> {
+    **ParticipantId** : UUID
+    --
+    name : String
+    email : String
+    registrationStatus : RegistrationStatus
+    businessId : BusinessId?
+  }
+
+  class Business <<aggregate>> {
+    **BusinessId** : UUID
+    --
+    companyName : String
+    legalForm : String
+    registrationData : RegistrationData
+    verificationStatus : VerificationStatus
+  }
+
+  class VerificationDocument <<valueobject>> {
+    documentType : DocumentType
+    expiryDate : LocalDate
+    status : DocumentStatus
+  }
+
+  Business *-- "0..*" VerificationDocument
+  Participant ..> Business : "businessId\n(optional)"
+}
+
+' === Orders Modul ===
+package "orders" as ord #F5F5F5 {
+  class SellOrder <<aggregate>> {
+    **SellOrderId** : UUID
+    --
+    businessId : BusinessId
+    productParameters : ProductParameters
+    priceLogic : PriceLogic
+    orderStatus : OrderStatus
+  }
+
+  class BuyOrder <<aggregate>> {
+    **BuyOrderId** : UUID
+    --
+    businessId : BusinessId
+    productParameters : ProductParameters
+    priceConstraints : PriceConstraints
+    orderStatus : OrderStatus
+  }
+
+  class ProductParameters <<valueobject>> {
+    sorte : CaviarType
+    quantity : Quantity
+    haltbarkeit : LocalDate
+    citesCategory : CitesCategory
+    qualitaet : QualityGrade
+    verpackung : PackagingType
+  }
+
+  class Money <<valueobject>> {
+    amount : BigDecimal
+    currency : Currency
+  }
+
+  class Quantity <<valueobject>> {
+    amount : BigDecimal
+    unit : Unit
+  }
+
+  class MatchingService <<domainservice>> {
+    findMatches(businessId) : List<Match>
+    --
+    //Stufe 2 — nicht MVP//
+  }
+
+  SellOrder *-- ProductParameters
+  BuyOrder *-- ProductParameters
+  SellOrder *-- Money : "preis"
+  SellOrder ..> ident.Business : "businessId"
+  BuyOrder ..> ident.Business : "businessId"
+}
+
+' === Deals Modul ===
+package "deals" as deal #F5F5F5 {
+  class Deal <<aggregate>> {
+    **DealId** : UUID
+    --
+    sellOrderId : SellOrderId
+    buyOrderId : BuyOrderId?
+    buyerBusinessId : BusinessId
+    sellerBusinessId : BusinessId
+    initialPrice : Money
+    dealStatus : DealStatus
+  }
+
+  class NegotiationEntry <<valueobject>> {
+    initiator : BusinessId
+    proposedChanges : Map
+    timestamp : Instant
+    --
+    //Stufe 2 — nicht MVP//
+  }
+
+  Deal *-- "0..*" NegotiationEntry
+  Deal ..> ord.SellOrder : "sellOrderId"
+  Deal ..> ord.BuyOrder : "buyOrderId\n(optional)"
+  Deal ..> ident.Business : "buyerBusinessId,\nsellerBusinessId"
+}
+
+' === Contracts Modul ===
+package "contracts" as con #F5F5F5 {
+  class Contract <<aggregate>> {
+    **ContractId** : UUID
+    --
+    dealId : DealId?
+    buyerBusinessId : BusinessId
+    sellerBusinessId : BusinessId
+    contractSnapshot : ContractSnapshot
+    contractStatus : ContractStatus
+  }
+
+  class ContractSnapshot <<valueobject>> {
+    productParameters : ProductParameters
+    agreedPrice : Money
+    agreedQuantity : Quantity
+    buyerBusinessName : String
+    sellerBusinessName : String
+    snapshotTimestamp : Instant
+  }
+
+  Contract *-- ContractSnapshot
+  Contract ..> deal.Deal : "dealId\n(optional)"
+  Contract ..> ident.Business : "buyerBusinessId,\nsellerBusinessId\n(via ContractSnapshot)"
+}
+
+' === Fulfillment Modul ===
+package "fulfillment" as ful #F5F5F5 {
+  class Fulfillment <<aggregate>> {
+    **FulfillmentId** : UUID
+    --
+    contractId : ContractId
+    fulfillmentStatus : FulfillmentStatus
+    --
+    //Details TBD — Stufe 3//
+  }
+
+  Fulfillment ..> con.Contract : "contractId"
+}
+
+' === Billing Modul ===
+package "billing" as bill #F5F5F5 {
+  class BillingProfile <<aggregate>> {
+    **BillingProfileId** : UUID
+    --
+    businessId : BusinessId
+    feePercentage : BigDecimal
+    configuredBy : ParticipantId
+    configuredAt : Instant
+  }
+
+  class Invoice <<aggregate>> {
+    **InvoiceId** : UUID
+    --
+    contractId : ContractId
+    businessId : BusinessId
+    feeAmount : Money
+    invoiceStatus : InvoiceStatus
+  }
+
+  Invoice ..> con.Contract : "contractId"
+  Invoice ..> ident.Business : "businessId"
+  BillingProfile ..> ident.Business : "businessId"
+}
+
+' === Legende ===
+legend bottom left
+  |= Farbe |= Bedeutung |
+  | <#FEFECE> | Aggregate (Root) |
+  | <#E8F5E9> | Value Object |
+  | <#E3F2FD> | Domain Service |
+  | <&arrow-right> | Komposition (Value Object gehoert zum Aggregate) |
+  | <&ellipses> ..> | Cross-Modul-Referenz (ueber Typed ID) |
+end legend
+
+@enduml
+....

@@ -1,0 +1,52 @@
+= ADR-0000: <Kurzer Entscheidungstitel>
+:status: Vorgeschlagen
+:datum: YYYY-MM-DD
+:entscheider: <Namen / Rollen>
+:tags: Architektur, <optional>
+
+[cols="1,3"]
+|===
+| *Status* | *{status}* (möglich: Vorgeschlagen, Akzeptiert, Abgelöst)
+| *Datum* | *{datum}*
+| *Entscheider* | *{entscheider}*
+| *Tags* | *{tags}*
+|===
+
+== Kontext
+
+Beschreibung des architektonischen Kontexts und des Problems,
+das zu dieser Entscheidung geführt hat.
+
+Der Fokus liegt auf dem *Warum*.
+
+== Entscheidung
+
+Klare und eindeutige Beschreibung der getroffenen Entscheidung.
+
+== Betrachtete Alternativen
+
+=== Alternative A
+Kurze Beschreibung der Alternative.
+
+Vorteile:
+* …
+
+Nachteile:
+* …
+
+=== Alternative B
+Kurze Beschreibung der Alternative.
+
+Vorteile:
+* …
+
+Nachteile:
+* …
+
+== Konsequenzen
+
+=== Positive Auswirkungen
+* …
+
+=== Negative Auswirkungen
+* …

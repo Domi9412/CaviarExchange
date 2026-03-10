@@ -1,0 +1,76 @@
+@startuml
+title Prozess 7 – Fulfillment & Acceptance
+
+
+|Platform / System|
+start
+:Deal Status = confirmed;
+:Create Fulfillment Context;
+:Init Delivery Lines (optional);
+:Awaiting Fulfillment;
+
+|Seller|
+:Prepare Goods;
+:Pack / Secure Cold Chain;
+
+|Platform / System|
+:Calculate Shipping Deadline;
+if (Shipping deadline exceeded?) then (Yes)
+  :Escalation;
+  :Exception Status;
+  stop
+endif
+
+|Seller|
+:Create Shipment;
+note right
+Carrier (opt.)
+Tracking ID (opt.)
+Documents (opt.)
+end note
+
+|Platform / System|
+:Status = shipped / in transit;
+
+|Platform / System|
+if (Tracking available?) then (Yes)
+  :Process Tracking Events;
+endif
+
+|Seller|
+:Mark Delivered (optional);
+
+|Buyer|
+:Confirm Delivery (optional);
+
+|Platform / System|
+:Status = awaiting acceptance;
+:Start Acceptance Timer;
+
+|Buyer|
+if (Accept?) then (Yes)
+  |Platform / System|
+  :Deal completed;
+  :Trigger Fees;
+  :Finalize Inventory;
+  stop
+else (Issue)
+  |Platform / System|
+  :Status = in dispute;
+endif
+
+|Seller|
+:Respond to Issue;
+
+|Buyer|
+:Evaluate Response;
+
+|Admin / Support|
+:Decide (optional);
+
+|Platform / System|
+:Issue resolved;
+:Completed after resolution;
+stop
+
+@enduml

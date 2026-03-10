@@ -1,0 +1,23 @@
+@startuml examplePlaceOrder
+title Place Order -> Match -> Trade -> Invoice (Happy Path)
+
+actor User
+participant "API" as API
+participant "Order Service" as OS
+participant "Matching Engine" as ME
+participant "Trade Service" as TS
+participant "Billing Service" as BS
+
+User -> API : PlaceOrder(command)
+API -> OS : validate + persist order
+OS -> ME : publish order (event/command)
+
+ME -> ME : match against book
+ME -> TS : TradeExecuted(event)
+TS -> BS : CreateInvoice(command)
+BS -> TS : InvoiceCreated(event)
+
+TS -> API : Trade confirmation (async/push)
+API -> User : Confirmation
+
+@enduml

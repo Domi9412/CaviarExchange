@@ -1,0 +1,101 @@
+= DD-0006: UI-Komponentenstrategie — shadcn/ui, Base UI, Tailwind CSS v4
+:status: Akzeptiert
+:datum: 2026-02-28
+:verantwortlich: Architekt
+:tags: Web App, Frontend, UI, Komponenten, Tailwind, Styling
+
+[cols="1,3"]
+|===
+| *Status* | *{status}*
+| *Datum* | *{datum}*
+| *Verantwortlich* | *{verantwortlich}*
+| *Tags* | *{tags}*
+|===
+
+== Kontext
+
+DD-0005 legt den Core-Stack der Web App fest (Vite + React SPA). Für die UI-Schicht steht eine
+eigenständige Entscheidung aus: Wie werden wiederverwendbare UI-Komponenten (Buttons, Formulare,
+Modals, Tabellen, Dropdowns etc.) bereitgestellt und gestylt?
+
+Die Web App ist eine komplexe, interaktive Handelsplattform — der Komponentenbedarf ist hoch.
+Gleichzeitig gilt Wartbarkeit als Qualitätsziel Prio 5 (1-Personen-Team, kein Budget für
+aufwändige Upgrade-Zyklen).
+
+Erfahrungswert aus vorherigen Projekten: Klassische Komponentenbibliotheken (z.{nbsp}B. PrimeReact)
+verursachen wiederkehrenden Upgrade-Aufwand durch geänderte Komponenten-Interfaces zwischen
+Major-Versionen. Debugging ist erschwert, da Komponentencode nicht im eigenen Repository
+liegt und der DOM-Tree ohne Quelltext-Kontext analysiert werden muss.
+
+== Entscheidung
+
+=== Komponentenstrategie: shadcn/ui mit Base UI als Primitives-Schicht
+
+shadcn/ui wird als Komponentenstrategie eingesetzt. shadcn/ui ist keine klassische
+Komponentenbibliothek — es ist ein Code-Generator: Komponenten werden per CLI einmalig in das
+eigene Repository kopiert und sind danach vollständiger Eigencode.
+
+Als Primitives-Schicht wird *Base UI* (MUI-Team) verwendet — eine Sammlung ungestylter,
+vollständig zugänglicher (WCAG) React-Komponenten, die shadcn/ui als alternatives Primitives-Backend
+unterstützt.
+
+Betrachtete Alternativen:
+
+* *Material UI (MUI):* Vollständige Komponentenbibliothek mit starkem Theming-System.
+  Aufwändiges Überschreiben von Styling durch internes Theming-Framework. Upgrade-Aufwand
+  durch Breaking Changes in Major-Versionen.
+* *PrimeReact:* Breite Komponentenpalette, aber geänderte Props zwischen Versionen erzeugen
+  Upgrade-Aufwand. Debugging erschwert durch nicht einsehbaren Komponentencode und tiefen
+  DOM-Tree ohne Quelltext-Kontext (Direkterfahrung).
+* *Ant Design:* Ähnliche Problematik wie MUI — externe Abhängigkeit mit eigenem Design-System,
+  das schwer anzupassen ist. Optisch auf Enterprise-Pattern fixiert.
+* *Radix UI (direkt, ohne shadcn):* Valide Alternative. shadcn/ui liefert jedoch eine hochwertige
+  gestylte Ausgangsbasis, die gegenüber Radix pur weniger initiale Eigenarbeit erfordert.
+
+Gründe für shadcn/ui + Base UI:
+
+* *Code-Ownership:* Komponenten-Code liegt im eigenen Repository — keine Breaking Changes durch
+  Upstream-Releases auf API-Ebene möglich. Upgrade-Aufwand entfällt für die Komponenten-Schicht.
+* *Volle Debuggability:* Komponentencode ist direkt im Projekt sichtbar und veränderbar —
+  kein Nachvollziehen über den DOM-Tree ohne Quelltext.
+* *Volle Kontrolle:* Jede Komponente kann projektspezifisch angepasst werden, ohne einen Fork
+  oder eine Library-Override-Strategie zu benötigen.
+* *Zugänglichkeit (WCAG):* Base UI liefert die Accessibility-Semantik (Keyboard-Navigation,
+  ARIA-Attribute, Focus-Management) als stabile Schicht — dieser Teil bleibt als reguläre
+  Dependency aktualisierbar, ohne API-Breaking-Change-Risiko auf Komponenten-Ebene.
+* *Wartbarkeit (Prio 5):* Weniger Abhängigkeiten, die aktiv upgedated werden müssen.
+  Neue Komponenten werden bei Bedarf per CLI ergänzt — inkrementell, ohne Gesamt-Upgrade.
+
+=== Styling: Tailwind CSS v4
+
+Tailwind CSS v4 als ausschließliches Styling-System der Web App.
+
+Gründe:
+
+* *CSS-native Konfiguration:* Tailwind v4 verwendet eine CSS-Datei statt `tailwind.config.js` —
+  geringerer Konfigurationsaufwand, direktere Kontrolle über Design-Tokens.
+* *Kein paralleles CSS-System:* Tailwind ersetzt externe CSS-Frameworks vollständig —
+  keine Konflikte zwischen verschiedenen Styling-Ansätzen.
+* *Greenfield-Vorteil:* Für ein neues Projekt ist v4 der richtige Einstiegspunkt.
+  Eine spätere Migration von v3 auf v4 hätte erheblich mehr Aufwand erzeugt.
+* *Konsistenz mit shadcn/ui:* shadcn/ui ist auf Tailwind ausgelegt — die Komponenten
+  verwenden Tailwind-Klassen, kein externes CSS.
+* *Bundle-Größe:* Tailwind generiert nur die tatsächlich verwendeten CSS-Klassen.
+
+== Richtlinien / Auswirkungen
+
+* *Tailwind-first:* Alle Styles werden über Tailwind CSS v4 umgesetzt.
+  Kein separates CSS-Framework (Bootstrap, Bulma o.{nbsp}Ä.), keine globalen CSS-Overrides
+  außer Design-Token-Definitionen in der Tailwind-Konfigurationsdatei.
+* *Neue Komponenten:* Zunächst verfügbare shadcn/ui-Komponenten per CLI ergänzen.
+  Projektspezifische Komponenten folgen denselben Konventionen (Tailwind-Klassen, TypeScript).
+* *Anpassungen:* Komponentencode darf und soll projektspezifisch angepasst werden —
+  das ist das explizite Modell von shadcn/ui.
+* *Base UI als Dependency:* Base UI (`@base-ui-components/react`) bleibt eine reguläre
+  npm-Dependency und wird bei Bedarf aktualisiert. API-Breaking-Changes betreffen nur die
+  Primitives-Schicht, nicht die darüber liegenden shadcn-Komponenten im eigenen Code.
+* *Design-Tokens:* Farben, Typografie und Abstände werden als CSS-Custom-Properties in der
+  Tailwind-Konfiguration definiert und sind damit zentraler Single Point of Change.
+* *Landing Page:* Tailwind CSS v4 und ggf. einzelne shadcn/ui-Komponenten können im
+  Monorepo auch für die Landing Page genutzt werden — als Workspace-Paket bei signifikanter
+  Überschneidung (ADR-0004).

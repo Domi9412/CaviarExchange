@@ -1,0 +1,114 @@
+= DD-0004: CQRS-Muster für Lesezugriffe
+:status: Akzeptiert
+:datum: 2026-02-21
+:verantwortlich: Architekt
+:tags: Backend, CQRS, Query, Modulith, Lesezugriffe
+
+[cols="1,3"]
+|===
+| *Status* | *{status}*
+| *Datum* | *{datum}*
+| *Verantwortlich* | *{verantwortlich}*
+| *Tags* | *{tags}*
+|===
+
+== Kontext
+
+In der Caviar Exchange werden Daten häufig modulübergreifend gelesen: Ein Deal referenziert
+Buyer- und Seller-Daten aus dem Identity-Modul sowie Order-Daten aus dem Orders-Modul.
+Der Schreibpfad (Commands) durchläuft die vollständige Domain-Logik mit Invariantenprüfung und
+Zustandsmaschinen. Lesezugriffe (Queries) benötigen diese Validierung nicht — sie liefern
+lediglich Daten zur Darstellung.
+
+Gleichzeitig erzwingt der Modulith (ADR-0005) strikte Modulgrenzen: Module dürfen nicht auf
+die Interna anderer Module zugreifen. Direkte Cross-Modul-JOINs auf SQL-Ebene sind technisch
+möglich (Spring Modulith prüft SQL nicht), widersprechen aber dem Modulith-Prinzip und
+verhindern eine spätere Modul-Extraktion.
+
+Daraus ergeben sich zwei Fragen:
+
+1. Wie werden Command- und Query-Pfade innerhalb eines Moduls strukturiert?
+2. Wie werden modulübergreifende Lesezugriffe umgesetzt, ohne Modulgrenzen zu verletzen?
+
+== Entscheidung
+
+=== Getrennte Command-/Query-Pfade (CQRS)
+
+Jedes Modul implementiert getrennte Pfade für Schreib- und Leseoperationen:
+
+*Command-Seite:*
+
+* Geht durch Domain-Logik, Use Cases und Repositories
+* Zustandsmaschine prüft Invarianten
+
+*Query-Seite:*
+
+* Eigener Primary Port (z.{nbsp}B. `DealQueryService`) als Teil der Modulith-API
+* Bypassed die Domain-Logik vollständig — kein Umweg über Aggregates oder Use Cases
+* Kann optimierte Datenbankabfragen verwenden (Projektionen, JOINs innerhalb des Moduls)
+
+Beide Pfade sind als separate Primary Ports in der Hexagonalen Architektur (ADR-0006) modelliert.
+
+=== Cross-Modul-Query-Strategie (inkrementell)
+
+Modulübergreifende Lesezugriffe werden in vier Stufen optimiert — die nächste Stufe wird erst
+eingeführt, wenn die vorherige messbar nicht mehr ausreicht:
+
+[cols="1,2,5", options="header"]
+|===
+| Stufe | Auslöser | Ansatz
+
+| 1
+| Sofort (MVP)
+| *Strikt über Public Module-APIs* — Der Query Service eines Moduls ruft die öffentlichen APIs
+  anderer Module auf. N+1-Queries werden bewusst akzeptiert. Bei 200–500 Nutzern ist die
+  resultierende Latenz nicht messbar.
+
+| 2
+| Messbare Latenz
+| *Batch-Methoden* an der Module-API ergänzen (z.{nbsp}B.
+  `getBusinessNames(ids: Set<BusinessId>): Map<BusinessId, String>`). Kein Architekturumbau,
+  lediglich eine API-Erweiterung.
+
+| 3
+| Weiterhin zu langsam
+| *Reporting-Modul* mit expliziten Cross-Modul-JOINs. Bewusster, dokumentierter Trade-off:
+  Das Reporting-Modul darf ausnahmsweise auf Tabellen anderer Module zugreifen, da es ein
+  reines Lese-Modul ohne eigene Geschäftslogik ist.
+
+|===
+
+=== Anti-Pattern: Direkte Cross-Modul-JOINs
+
+Direkte SQL-JOINs über Modulgrenzen hinweg (außerhalb des Reporting-Moduls in Stufe 3) sind
+**kein akzeptierter Ansatz**. Spring Modulith kann SQL-Abhängigkeiten nicht erkennen, aber die
+Kopplung auf Datenbankebene ist real und verhindert:
+
+* Spätere Modul-Extraktion zu Microservices
+* Unabhängige Schema-Evolution je Modul
+* Saubere Testbarkeit mit `@ApplicationModuleTest`
+
+== Richtlinien / Auswirkungen
+
+=== Umsetzung je Modul
+
+* Jedes Modul mit Leseoperationen erhält einen separaten Query-Port (z.{nbsp}B.
+  `DealQueryService`, `OrderQueryService`)
+* Query-Ports sind Teil der öffentlichen Modulith-API
+* Query-Implementierungen dürfen direkte SQL/JPQL-Abfragen nutzen (keine Domain-Logik nötig)
+
+=== ContractSnapshot als Autonomie-Mechanismus
+
+Bei Erstellung eines Contracts werden relevante Daten aus den Modulen `orders/`, `identity/`
+und `deals/` als unveränderliches Value Object (ContractSnapshot) eingefroren. Danach ist das
+`contracts/`-Modul für alle Leseoperationen zu diesem Contract autonom — keine weiteren
+Cross-Modul-Aufrufe nötig (vgl. <<ddd-patterns,Kapitel 8: DDD-Patterns>>).
+
+Das `deals/`-Modul nutzt bewusst keinen vollständigen Snapshot. Während der Verhandlung werden
+Order- und Business-Daten live gelesen — nur der `initialPrice` (Preis zum Zeitpunkt des
+Deal-Starts) wird eingefroren, um die Verhandlungsbasis zu stabilisieren.
+
+=== Monitoring
+
+Bei Einführung von Stufe 2+ sollten Latenzen der Cross-Modul-Queries gemessen werden, um die
+Notwendigkeit weiterer Optimierungen datenbasiert zu entscheiden.

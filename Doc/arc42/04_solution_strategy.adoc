@@ -1,0 +1,230 @@
+include::../styles/attributes.adoc[]
+
+[[section-solution-strategy]]
+== Lösungsstrategie
+
+NOTE: Eine Empfehlung und Best Practices zur Nutzung von KI befindet sich in
+<<section-appendix, Anhang: Begründung Nutzung Claude Code>>.
+
+Die folgenden Entscheidungen und Lösungsansätze prägen die Architektur der Caviar Exchange.
+Sie leiten sich aus den <<section-introduction-and-goals,Qualitätszielen>> (Kapitel 1) und den
+<<section-architecture-constraints,Randbedingungen>> (Kapitel 2) ab — insbesondere aus den hohen Anforderungen an funktionale
+Korrektheit und Vertraulichkeit einer B2B-Handelsplattform.
+
+=== Bezug zu Qualitätszielen
+
+Die folgende Tabelle zeigt, wie die zentralen Qualitätsziele aus
+<<section-introduction-and-goals,Kapitel 1>> durch konkrete Lösungsansätze adressiert werden.
+
+[cols="2,3,4,2", options="header"]
+|===
+| Qualitätsziel | Szenario | Lösungsansatz | Details
+
+| Funktionale Korrektheit (Prio 1)
+| Match nur bei kompatiblen Produktparametern; bestätigter Deal = verbindlicher Contract
+| Strikte Domänenlogik in Kotlin mit starker Typisierung; DDD taktische Patterns
+  (Aggregates, Value Objects, Typed IDs; DD-0005); regelbasiertes Matching mit
+  harten/weichen Kriterien; unveränderlicher ContractSnapshot bei Contract-Erstellung;
+  Zustandsmaschine für Order-/Deal-Lifecycle
+| <<section-runtime-view,Kap. 6>> (Prozesse 3–6), <<ddd-patterns,Kap. 8>>
+
+| Vertraulichkeit (Prio 2)
+| Marktdaten nur für freigeschaltete Participants; Handelsfunktionen nur für
+  verifizierte Buyer/Seller
+| Technische Trennung Landing Page / Web App (ADR-0004) — Landing Page enthält keine
+  Marktdaten; Web App vollständig hinter Authentifizierung; rollenbasierte Autorisierung
+  gemäß Verifizierungsstufe des Business
+| ADR-0004, <<rollenmodell,Kap. 8>>
+
+| Integrität (Prio 3)
+| Bestätigte Contracts unveränderbar; keine unbefugte Manipulation an Geschäftsdaten
+| Immutable ContractSnapshot bei Contract-Erstellung; Zustandsmaschine verhindert illegale
+  Übergänge; Audit-Logging für geschäftskritische Zustandsänderungen;
+  ACID-Transaktionen für alle Zustandsübergänge
+| <<section-runtime-view,Kap. 6>> (Prozess 6)
+
+| Zuverlässigkeit (Prio 4)
+| Kein Datenverlust bei Systemausfall während Deal-Bestätigung; konsistenter Zustand
+  nach Wiederherstellung
+| Transaktionale Persistenz für alle Zustandsübergänge; ACID-Datenbank; serverseitige
+  Zustandsverwaltung (kein Client-seitiger State als Source of Truth)
+| <<section-architecture-constraints,Kap. 2>> (DB-Anforderungen)
+
+| Wartbarkeit (Prio 5)
+| Neue Produktkategorie ohne Beeinträchtigung anderer Module ergänzbar
+| Modulith mit Spring Modulith (ADR-0005) — erzwungene Modulgrenzen; Hexagonale
+  Architektur je Modul (ADR-0006) — Domain isoliert testbar; CQRS für Lesezugriffe
+  (DD-0004); zwei kleine Frontend-Codebasen statt Monolith (ADR-0004); Spring Boot +
+  Kotlin (Vorerfahrung)
+| ADR-0005, ADR-0006, DD-0004, ADR-0004
+|===
+
+=== Technologieentscheidungen
+
+Die Technologiewahl orientiert sich an fachlichen Anforderungen und langfristiger Eignung.
+Das fehlende Budget in der Anfangsphase schränkt kommerzielle Lizenzen aus
+(<<section-architecture-constraints,Kapitel 2>>).
+
+Backend::
+Spring Boot + Kotlin — starke Typisierung für komplexe Domänenlogik (Matching,
+Verifizierung, Vertragsabwicklung), ausgereiftes Ökosystem für DDD, transaktionale
+Integrität und Spring Modulith. Kotlin reduziert Boilerplate und ermöglicht ausdrucksstarke
+Domänenmodellierung (Value Objects, Inline Classes für Typed IDs).
+
+Backend-Architektur::
+Modulith mit Spring Modulith (ADR-0005) — fachliche Domänen als Module mit erzwungenen
+Grenzen. Intern Hexagonale Architektur (Ports & Adapters, ADR-0006) — Domain-Logik
+isoliert von Persistenz und API-Adaptern, testbar ohne Framework. Taktische DDD-Patterns
+(Aggregates, Value Objects, Typed IDs; <<ddd-patterns,Kapitel 8>>) als
+Modellierungsgrundlage für die Domänenlogik. Lesezugriffe
+über CQRS-Muster mit getrennten Query-Ports (DD-0004).
+
+Frontend Landing Page::
+Next.js mit Static Site Generation — SEO-Optimierung, CDN-Deployment mit minimalen
+Hosting-Kosten, eigene Datenbank für Lead-Generierung (DD-0003).
+
+Frontend Web App::
+Vite + React als CSR Single Page Application (DD-0005). TypeScript ist Pflicht. Routing über TanStack Router,
+Server State über TanStack Query, Client State über Zustand, Internationalisierung über i18next.
+Kein SSR — die Web App benötigt weder SEO noch Hydration-Komplexität (ADR-0004).
+
+API::
+REST für CRUD-Operationen. Zusätzlich ein Echtzeit-Kanal (WebSockets oder SSE) für
+Zustandsänderungen (neue Matches, Deal-Bestätigungen) — Protokollwahl noch offen
+(<<section-system-scope-and-context,Kapitel 3>>).
+
+Datenbank::
+Noch offen. Feststehende Anforderungen: ACID-Garantien, relationale Integrität für
+Contracts und Transaktionen. Langfristig Financial-Grade-Anforderungen durch Escrow
+(<<section-architecture-constraints,Kapitel 2>>).
+
+Gesamter Stack::
+Open Source — kein Budget für kommerzielle Lizenzen in der Anfangsphase.
+
+=== Top-Level-Zerlegung des Systems
+
+Die Plattform wird in drei Container zerlegt (ADR-0004,
+<<section-system-scope-and-context,Kapitel 3>>):
+
+* *Landing Page* — öffentlich, SEO-optimiert, CDN-deployed (Next.js SSG)
+* *Web App* — authentifizierter Bereich für verifizierte Participants (React-Ökosystem)
+* *Backend + Datenbank* — zentrale Domänenlogik, REST-API, Echtzeit-Kanal
+
+Im Backend orientiert sich die fachliche Strukturierung an den Geschäftsprozessen
+(<<section-runtime-view,Kapitel 6>>):
+
+* *Identity* — Participant-Verwaltung, Business-Management, Verifizierung (Prozesse 1–2)
+* *Orders* — Erstellung und Verwaltung von Buy/Sell Orders, Matching kompatibler Gegenorders
+  (Prozesse 3–5)
+* *Deals* — Deal Draft, Verhandlung, Bestätigung (Prozess 6)
+* *Contracts* — Verwaltung verbindlicher Verträge, die aus Deals oder Auktionen entstehen
+* *Fulfillment* — Lieferung, Abnahme, Dispute-Handling (Prozess 7)
+* *Billing* — Gebührenberechnung, BillingProfile (individueller Prozentsatz pro Business),
+  Rechnungserstellung (F5)
+
+NOTE: Diese Modulstruktur entspricht dem MVP (Meilensteine 2–4). In nachfolgenden Ausbaustufen
+werden weitere Module ergänzt — insbesondere ein *Auctions*-Modul für die Auktionsfunktion (F9,
+Stufe 2). Die saubere Trennung über Primary Ports stellt sicher, dass neue Module ohne Umbau
+bestehender Module andocken können.
+
+Diese Domänen werden als Module im Spring Modulith (ADR-0005) mit erzwungenen Schnittstellen
+umgesetzt, intern nach Hexagonaler Architektur (ADR-0006) strukturiert. Die Module kommunizieren
+über definierte APIs (Primary Ports). Direkte Zugriffe auf Modul-Interna sind durch Spring Modulith
+unterbunden. Lesezugriffe nutzen ein CQRS-Muster mit getrennten Query-Ports (DD-0004).
+Die konkrete Modulstruktur wird in Kapitel 5 (Building Block View) beschrieben.
+
+=== Architekturprinzipien für Erweiterbarkeit (Escrow)
+
+Die Architektur muss die spätere Integration eines Escrow Service (F8) ermöglichen, ohne
+bestehende Module aufzubrechen (vgl. <<section-risks-and-technical-debt,Kapitel 11>>).
+Folgende Prinzipien werden von Beginn an berücksichtigt:
+
+Saubere Domänentrennung::
+Fachliche Domänen als Bounded Contexts mit klar definierten Schnittstellen. Eine
+Payment-Domäne muss später als eigenständiger Bounded Context ergänzbar sein.
+
+Klare Integrationspunkte in der Modulstruktur::
+Module stellen stabile Public APIs (Primary Ports) bereit. Eine Payment-Domäne wird als
+eigenständiges Modul ergänzt und ruft die bestehenden APIs gezielt auf — die Integrationspunkte
+(z.{nbsp}B. Deal-Bestätigung, Abnahmebestätigung in Fulfillment) sind im Code explizit sichtbar.
+
+Audit-Logging-Infrastruktur::
+Frühzeitig eine Basis für lückenlose Nachvollziehbarkeit schaffen. Dient auch ohne
+Escrow dem Qualitätsziel Integrität (Prio 3). Mit Escrow wird ein vollständiger
+Audit-Trail zur regulatorischen Pflicht.
+
+Erweiterbare Datenarchitektur::
+Datenbank-Schema so schneiden, dass Financial-Tabellen (Ledger, Transaktionen) später
+ergänzt werden können, ohne bestehende Tabellen umzubauen.
+
+=== Architekturprinzipien
+
+* *Etablierte, langfristig gepflegte Technologien* — Spring Boot, React und TypeScript bieten
+  breite Community-Unterstützung, langfristige Stabilität und ein großes Angebot an
+  Bibliotheken und Werkzeugen. Kein Vendor-Lock-in durch proprietäre Frameworks.
+* *Maximaler Framework-Einsatz* — Etablierte Frameworks für Querschnittsthemen (Security,
+  Datenbankzugriff, Testing) statt Eigenentwicklung. Fokus auf Domänenlogik statt
+  Infrastrukturcode (<<section-architecture-constraints,Kapitel 2>>).
+* *Angemessene Deployment-Komplexität* — Verteilte Infrastruktur (Microservices, Service Mesh)
+  wird nicht als Selbstzweck eingesetzt. Der Modulith (ADR-0005) ermöglicht klare
+  Modulgrenzen bei einem einzelnen Deployment — mit definiertem Migrationspfad zu
+  Microservices sobald die Last es rechtfertigt.
+
+[[release-strategie]]
+=== Release-Strategie
+
+Die Plattform wird schrittweise in Meilensteinen ausgerollt — von der Architekturarbeit über
+erste Marktsichtbarkeit bis zur vollständigen Handelsplattform. Das Prinzip lautet _"Design
+for the future, build for today"_: Das vollständige Datenmodell (Aggregates,
+Zustandsmaschinen, ContractSnapshot) wird mit dem ersten Backend-Deployment implementiert.
+Die Meilensteine unterscheiden sich primär im UI-Funktionsumfang — nicht im Datenbankschema.
+Dadurch entfallen aufwendige Schema-Migrationen zwischen den Stufen.
+
+==== Meilenstein 1: Architektur & Anforderungen
+
+* Architektur- und Anforderungsdokumentation (arc42)
+* ADRs und Design Decisions
+* Domänenmodell und Aggregate-Definitionen (<<section-building-block-view,Kapitel 5>>)
+
+==== Meilenstein 2: Landing Page + Registrierung
+
+* Landing Page live — Marktpräsenz, Plattformpräsentation, Lead-Generierung (ADR-0004)
+* Registrierung neuer Participants (Explorer → Guest)
+* Backend mit Identity-Modul (Participant-Aggregate)
+
+==== Meilenstein 3: Web App mit Verification Center
+
+* Web App deployed — authentifizierter Bereich für freigeschaltete Participants (ADR-0004)
+* Verification Center: Geschäftsdokumente hochladen, Admin prüft und verifiziert
+  (Business-Aggregate, VerificationDocument)
+* Business anlegen und verwalten (Business Admin)
+* Lesender Zugriff auf den Markt (noch keine eigenen Orders)
+
+==== Meilenstein 4: MVP
+
+Mit Abschluss dieses Meilensteins sind alle MVP-Features (F1–F5) produktiv.
+
+* Sell/Buy Orders erstellen und verwalten (F2)
+* Deals & Contracts — Buyer interagiert direkt mit Sell Orders, vereinfachter Pfad durch
+  die Zustandsmaschine (Draft → Confirm ohne Verhandlung) (F3)
+* Markt + Preishistorie abgeschlossener Contracts (F4)
+* Rechnungsbasierte Plattformgebühren (F5)
+* Zahlung und Logistik außerhalb der Plattform
+
+==== Meilenstein 5 ff.: Weitere Ausbaustufen
+
+Stufe 2:::
+* Matching-Algorithmus — automatischer Abgleich kompatibler Orders (F6)
+* Auktionen — Auktionsfunktion für besondere Handelsgüter mit verschiedenen Auktionstypen (F9).
+  Erfordert ein eigenständiges Auctions-Modul im Modulith.
+* Verhandlungs-UI — Offer/CounterOffer zwischen den Parteien
+* PSP-Integration für automatisierten Gebühreneinzug (F5)
+
+Stufe 3:::
+* In-Platform Fulfillment-Tracking: Lieferung, Abnahme, Disputes (F7)
+* Escrow Service — treuhänderische Zahlungsabwicklung (F8)
+
+Weiterentwicklung bei Bedarf:::
+* Preisalarme bei Marktveränderungen
+* KI-gestützte Preisanalyse und Marktprognosen
+

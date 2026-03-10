@@ -1,0 +1,63 @@
+= DD-0002: Rendering- und Veröffentlichungsstrategie der Dokumentation
+:status: Akzeptiert
+:datum: 2026-01-25
+:updated: 2026-02-10
+:verantwortlich: CXC-Team
+:tags: Rendering, CI, Dokumentation, Kroki
+
+== Kontext
+
+Die Dokumentation enthält Diagrammquellen (PlantUML, Structurizr),
+die nicht direkt von allen Tools oder Plattformen gerendert werden können.
+
+Ziel ist es:
+* reproduzierbare Artefakte zu erzeugen,
+* eine einheitliche Darstellung sicherzustellen,
+* die Dokumentation einfach konsumierbar zu machen,
+* und keine generierten Artefakte zu committen.
+
+== Entscheidung
+
+Diagramme werden zur Build-Zeit via **Kroki** gerendert (on-the-fly).
+
+* **Diagrammquellen:**
+  * PlantUML / Structurizr (Source of Truth in `.puml` und `.dsl`)
+* **Rendering:**
+  * Kroki (https://kroki.io) rendert Diagramme zur Build-Zeit
+  * Keine SVG-Exports mehr im Repository
+* **Dokumentationsausgabe:**
+  * HTML + PDF (via GitHub Actions)
+* **Veröffentlichungsort:**
+  * Separater Branch (`docs-rendered`)
+
+== Richtlinien / Auswirkungen
+
+* **Keine generierten Artefakte im Hauptbranch**
+  * Keine SVG-Dateien mehr committen
+  * Nur Quellcode (`.puml`, `.dsl`) wird versioniert
+* **Lokale Entwicklung:**
+  * VS Code AsciiDoc Extension mit nativer Kroki-Integration
+  * Optional: Docker-Container für intensive Diagrammarbeit
+* **CI/CD:**
+  * GitHub Actions nutzt Kroki als Service Container
+  * HTML und PDF werden automatisch generiert und im `docs-rendered` Branch veröffentlicht
+* **Build-Zeit-Rendering:**
+  * Diagramme werden immer aus den aktuellen Quellen gerendert
+  * Keine manuellen Export-Schritte mehr nötig
+
+== Begründung
+
+**Vorteile von Kroki:**
+* Keine manuellen Exports mehr → weniger Arbeit
+* Diagramme sind immer aktuell (keine veralteten SVGs)
+* Keine Merge-Konflikte durch generierte Dateien
+* Repository bleibt schlank (keine Binär-Artefakte)
+* Native Integration in VS Code ohne Ruby-Installation
+* Einheitliches Rendering für alle Diagrammtypen
+
+**Nachteile:**
+* Build-Zeit erhöht sich leicht (Kroki-Rendering)
+* Abhängigkeit vom Kroki-Service (lokal oder öffentlich)
+
+Die Vorteile überwiegen deutlich, besonders die Vermeidung von manuellen Export-Schritten
+und die Garantie, dass Diagramme immer dem aktuellen Stand entsprechen.

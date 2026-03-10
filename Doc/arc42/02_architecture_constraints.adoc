@@ -1,0 +1,154 @@
+include::../styles/attributes.adoc[]
+
+[[section-architecture-constraints]]
+== Randbedingungen
+
+Dieses Kapitel dokumentiert alle Einschränkungen, die bei Entwurfs- und Implementierungsentscheidungen
+berücksichtigt werden müssen. Randbedingungen sind nicht verhandelbar oder nur mit erheblichem Aufwand
+änderbar — im Gegensatz zu bewussten Architekturentscheidungen (Kapitel 9), die das Team selbst trifft.
+
+Offene Punkte, bei denen eine Entscheidung noch aussteht, sind explizit als _ausstehend_ gekennzeichnet.
+
+=== Organisatorische Randbedingungen
+
+[cols="1,3", options="header"]
+|===
+| Randbedingung | Erläuterung
+
+| Kleines Team (1 Entwickler, 1 PO)
+| Entwicklung, Architektur und Betrieb liegen bei einer Person. Die Technologiewahl muss die
+  Vorerfahrung des Entwicklers berücksichtigen. Wartbarkeit hat deshalb hohe Priorität
+  (vgl. Qualitätsziel Prio 5, Kapitel 1).
+
+| Anfangs kein Budget
+| Open-Source-Stack, kein kommerzielles Tooling. Hosting-Kosten sind minimal zu halten.
+  Dies beeinflusst die Wahl von Infrastruktur, Monitoring und Drittanbieter-Services.
+
+| Grobe Zeitplanung für MVP
+| Es gibt keinen fixen Termin, aber eine klare Feature-Priorisierung (F1–F4, siehe Kapitel 1).
+  Der Fokus liegt auf den Kernfunktionen: Verifizierung, Orders, Matching und Preishistorie.
+
+| DSGVO-Konformität
+| Die Plattform verarbeitet personenbezogene Daten (Registrierung, Verifizierungsdokumente,
+  Geschäftsdaten). Daraus ergeben sich Anforderungen an Datenspeicherung, Löschkonzepte und
+  Einwilligungsmanagement.
+
+| Regulatorische Einordnung ungeklärt
+| CX handelt nicht selbst mit Kaviar, sondern vermittelt den Kontakt zwischen Geschäftspartnern.
+  Es ist unklar, ob für diese Vermittlerrolle Anforderungen aus dem Lebensmittelrecht, Handelsrecht
+  oder Zollrecht gelten. Rechtliche Beratung ist vor dem produktiven Betrieb erforderlich
+  (vgl. Kapitel 11).
+
+| Eigenentwicklung mit Framework-Nutzung
+| Die Anwendung wird als Eigenentwicklung umgesetzt. Dabei sollen etablierte Frameworks und
+  Bibliotheken möglichst umfassend genutzt werden, um den Entwicklungsaufwand bei einem
+  Ein-Personen-Team gering zu halten.
+
+| Payment und Logistik außerhalb der Plattform (MVP)
+| Im MVP findet kein Payment-Processing und keine Logistik-Integration statt. Zahlung und Lieferung
+  werden zwischen den Geschäftspartnern direkt abgewickelt. Langfristig soll jedoch ein Escrow
+  Service angeboten werden (vgl. F5, Kapitel 1). Die Architektur muss daher so gestaltet sein,
+  dass eine Payment-Domäne später sauber angebunden werden kann — insbesondere am Fulfillment-Prozess
+  (Prozess 7, Kapitel 6), wo Zahlungsfreigabe an Lieferbedingungen geknüpft wird.
+
+| Geplante Nutzerzahlen
+| Zielvorgabe für die Plattform: Jahr 1{nbsp}={nbsp}200, Jahr 2{nbsp}={nbsp}500, Jahr 5{nbsp}={nbsp}5.000 Nutzer. Diese Zahlen beeinflussen Entscheidungen zu Skalierung, Infrastruktur und Datenbankdesign.
+|===
+
+=== Technische Randbedingungen
+
+[cols="1,3", options="header"]
+|===
+| Randbedingung | Erläuterung
+
+| Backend: Spring Boot + Kotlin
+| Die komplexe Domänenlogik (Matching, Verifizierung, Vertragsabwicklung) erfordert starke Typisierung,
+  ausgereifte Architektur-Patterns (DDD, transaktionale Integrität) und eine wartbare Schichtenarchitektur.
+  Die Vorerfahrung des Hauptentwicklers mit Spring Boot und Kotlin ist bei einem kleinen Team ein
+  entscheidender Faktor.
+
+| Frontend: React-Ökosystem
+| Für die Landing Page wurde Next.js mit Static Site Generation gewählt (ADR-0004). Für die Web App
+  steht die Framework-Entscheidung noch aus — sie muss aus dem React-Ökosystem stammen (React, Remix
+  o.{nbsp}Ä.). Angular und Vue.js sind ausgeschlossen. TypeScript ist Pflicht für Typsicherheit im
+  Frontend.
+
+| REST-APIs
+| Die Kommunikation zwischen Frontend und Backend erfolgt über RESTful Schnittstellen.
+
+| Datenbank: _ausstehend_
+| Noch nicht entschieden. Anforderungen ergeben sich aus der Domäne: relationale Integrität für Contracts
+  und Transaktionen, ACID-Garantien für konsistente Zustandsübergänge (vgl. Qualitätsziel Integrität,
+  Kapitel 1). Langfristig kommen durch den geplanten Escrow Service (F8) erweiterte Anforderungen hinzu:
+  Financial-Grade Datenintegrität (Ledger-Strukturen, lückenloser Audit-Trail, gesetzliche
+  Aufbewahrungsfristen). Diese gehen über normale ACID-Garantien hinaus und müssen bei der
+  Datenbankwahl berücksichtigt werden.
+
+| Infrastruktur / Deployment: _ausstehend_
+| Die Deployment-Strategie (Cloud-Provider, Containerisierung, Hosting-Modell) wird zu einem späteren
+  Zeitpunkt festgelegt.
+
+| Webanwendung
+| Die Plattform wird als Webanwendung umgesetzt. Eine native mobile Anwendung ist aktuell nicht
+  geplant, soll aber als Option für die Zukunft offengehalten werden. Die Web-Oberfläche muss
+  daher responsive sein.
+
+| Zustandsbehaftetes System mit Echtzeitlogik
+| Orders, Deals und Contracts durchlaufen komplexe Zustandsübergänge. Participants müssen über
+  relevante Ereignisse (z.{nbsp}B. neues Match, Deal-Bestätigung) in Echtzeit informiert werden.
+  Dies erfordert serverseitige Zustandsverwaltung und einen Echtzeit-Kanal (z.{nbsp}B. WebSockets, SSE).
+
+| Kein E-Commerce-Framework nutzbar
+| Klassische E-Commerce-Frameworks (Shopify, WooCommerce, etc.) sind nicht einsetzbar, da sich das
+  Geschäftsmodell (Vermittlung zwischen B2B-Partnern mit Verifizierung und verbindlichen Contracts)
+  zu stark vom klassischen Online-Handel unterscheidet.
+
+| Internationalisierung (i18n)
+| Mehrsprachigkeit muss von Anfang an in der Architektur berücksichtigt werden (Frontend und Backend).
+  Im MVP wird zunächst nur Englisch unterstützt.
+
+| SEO nur für LandingPage
+| Die LandingPage muss SEO-optimiert sein (öffentlich sichtbar, soll Nutzer anziehen). Die eigentliche
+  Webanwendung benötigt kein SEO, da sie sich ausschließlich an authentifizierte Geschäftspartner richtet.
+  Dies beeinflusst die Framework-Wahl: SSR ist nur für die LandingPage relevant, nicht für die App.
+
+| LandingPage und App: getrennte Anwendungen
+| Landing Page und Web App werden als zwei separate Frontend-Anwendungen entwickelt und unabhängig
+  deployed (ADR-0004). Die Landing Page (Next.js, SSG) geht im ersten Schritt live, die Web App
+  folgt im zweiten Schritt. Beide Anwendungen leben im Monorepo (ADR-0003).
+
+| Open-Source-Technologien bevorzugt
+| In der Anfangsphase steht kein Budget für kommerzielle Lizenzen zur Verfügung. Der gesamte
+  Technologie-Stack basiert auf Open-Source-Komponenten.
+|===
+
+=== Konventionen
+
+[cols="1,3", options="header"]
+|===
+| Konvention | Erläuterung
+
+| Docs-as-Code
+| Die gesamte Dokumentation wird als versionierter Code im Git-Repository gepflegt und unterliegt
+  denselben Review- und Versionierungsprozessen wie der Anwendungscode (ADR-0001).
+
+| arc42-Struktur
+| Die Architekturdokumentation folgt dem arc42-Template mit 12 Kapiteln (ADR-0002).
+
+| PlantUML + Structurizr DSL
+| UML-Diagramme werden in PlantUML, C4-Architekturdiagramme in Structurizr DSL erstellt.
+  Beide werden als Code gepflegt und via Kroki gerendert (DD-0001, DD-0002).
+
+| AsciiDoc als Dokumentationsformat
+| Alle Dokumente in `.adoc`, gerendert als HTML und PDF via GitHub Actions.
+
+| TypeScript im Frontend
+| TypeScript ist Pflicht für alle Frontend-Komponenten. Ziel ist Typsicherheit und bessere
+  Wartbarkeit bei wachsender Codebasis.
+
+| RESTful API-Design
+| Schnittstellen zwischen Frontend und Backend folgen REST-Prinzipien.
+
+| Semantic Versioning: _noch zu definieren_
+| Empfohlen für API- und Release-Versionierung, aber noch nicht formal festgelegt.
+|===

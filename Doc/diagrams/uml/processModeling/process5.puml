@@ -1,0 +1,60 @@
+@startuml
+title Prozess 5 - Matching von Buy Orders und Sell Orders
+
+|Buyer / Seller|
+start
+:Buy Order oder\nSell Order vorhanden;
+
+|Plattform|
+:Vergleich Buy Orders\nund Sell Orders;
+
+:Prüfung harter Kriterien;
+note right
+Verifizierungsstatus
+Rollen
+Produktspezifikation
+Lieferbedingungen
+Menge
+Compliance
+end note
+
+if (Alle harten Kriterien\n erfüllt?) then (Ja)
+
+  :Bewertung weicher Faktoren;
+  note right
+  Preisnähe
+  Herkunft
+  Verpackung
+  Reputation
+  Liefergeschwindigkeit
+  Deal-Historie
+  end note
+
+  :Gewichtung und Priorisierung;
+  note right
+  Zeitdimension
+  Kurze Resthaltbarkeit priorisiert
+  Keine Multi-Order-Splits
+  end note
+
+  :Reservierung erstellen;
+  note right
+  Zeitstempel
+  z. B. 15 Minuten
+  Menge einfrieren
+  end note
+
+  :Matching-Ergebnis erzeugen;
+  :Status MATCHING DURCHGEFUEHRT;
+
+else (Nein)
+
+  :Kein Match anbieten;
+
+endif
+
+|Buyer / Seller|
+:Matching-Ergebnis einsehen;
+
+stop
+@enduml

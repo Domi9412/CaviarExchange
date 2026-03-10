@@ -1,0 +1,27 @@
+= DD-0000: <Kurzer Entscheidungstitel>
+:status: Akzeptiert
+:datum: YYYY-MM-DD
+:verantwortlich: <Team / Rolle>
+:tags: Dokumentation, Tooling, <optional>
+
+[cols="1,3"]
+|===
+| *Status* | *{status}* (möglich: Akzeptiert, Veraltet)
+| *Datum* | *{datum}*
+| *Verantwortlich* | *{verantwortlich}*
+| *Tags* | *{tags}*
+|===
+
+== Kontext
+
+Beschreibung der Situation, die eine einheitliche Entscheidung
+erforderlich macht.
+
+== Entscheidung
+
+Beschreibung der getroffenen Entscheidung und ihrer Anwendung.
+
+== Richtlinien / Auswirkungen
+
+* Konkrete Regeln oder Konventionen
+* Ggf. explizit, was nicht abgedeckt ist

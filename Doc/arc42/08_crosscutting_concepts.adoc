@@ -1,0 +1,546 @@
+include::../styles/attributes.adoc[]
+
+[[section-concepts]]
+== Querschnittliche Konzepte
+
+=== Berechtigungs- und Rollenkonzept
+
+[[rollenmodell]]
+==== Rollenmodell und Berechtigungslogik
+
+Die Rolle eines Participants ergibt sich implizit aus zwei Faktoren:
+
+1. *Registrierungsstatus* des Participants (nicht registriert → registriert/freigeschaltet)
+2. *Verifizierungsstufe des Business*, dem der Participant zugeordnet ist
+
+Ein Business ist eine organisatorische Entität (juristische Person), die nicht selbst mit dem System interagiert.
+Es sind stets Buyer bzw. Seller, die im Auftrag ihres Business handeln. Es gibt keinen manuellen Rollenwechsel —
+die Verifizierungsstufe des Business bestimmt die Trading-Rechte aller zugeordneten Participants.
+
+Die folgende Tabelle zeigt die Rollenhierarchie und die jeweiligen Voraussetzungen:
+
+[cols="2,5", options="header"]
+|===
+| Rolle | Voraussetzung
+
+| Explorer
+| Keine — anonymer Zugang zur Landingpage.
+
+| Guest
+| Registrierung eingereicht + Admin prüft Registrierungsanfrage im Admin-Bereich und ernennt den Explorer manuell zum Guest.
+
+| Buyer
+| Guest + Zuordnung zu einem auf Buyer-Level verifizierten Business.
+
+| Seller
+| Guest + Zuordnung zu einem auf Seller-Level verifizierten Business. Erbt alle Buyer-Rechte.
+
+| Business Admin
+| Guest + Business neu angelegt (automatisch) oder durch einen bestehenden Business Admin ernannt.
+  Trading-Rechte (Buyer/Seller) ergeben sich aus der Verifizierungsstufe des Business.
+|===
+
+Das folgende Zustandsdiagramm zeigt die möglichen Verifizierungsstufen eines Business:
+
+[plantuml,format=svg]
+....
+@startuml business_verification_states
+title Business-Verifizierungsstufen
+
+[*] --> NichtVerifiziert : Business angelegt
+
+state "Nicht verifiziert" as NichtVerifiziert {
+}
+
+state "Buyer verifiziert" as BuyerVerifiziert {
+}
+
+state "Seller verifiziert" as SellerVerifiziert {
+}
+
+state "Abgelehnt" as Abgelehnt {
+}
+
+NichtVerifiziert --> BuyerVerifiziert : Buyer-Verifizierung\nbestanden
+NichtVerifiziert --> Abgelehnt : Verifizierung\nabgelehnt
+BuyerVerifiziert --> SellerVerifiziert : Seller-Verifizierung\nbestanden
+
+note right of NichtVerifiziert
+  Zugeordnete Participants:
+  nur Guest- und Admin-Rechte
+end note
+
+note right of BuyerVerifiziert
+  Zugeordnete Participants:
+  + Buy Orders, Matchings,
+  Trades, Trade-Dokumente
+end note
+
+note right of SellerVerifiziert
+  Zugeordnete Participants:
+  + Sell Orders erstellen
+end note
+
+@enduml
+....
+
+Ein Business durchläuft folgende Stufen:
+
+* *Nicht verifiziert* — Business angelegt, Dokumente noch nicht geprüft.
+  Zugeordnete Participants haben nur Guest- und Admin-Rechte (kein Handel).
+* *Buyer verifiziert* — Business-Legitimation und Ansprechpartner bestätigt.
+  Zugeordnete Participants können Buy Orders erstellen, Matchings bearbeiten und Trades einsehen.
+* *Seller verifiziert* — Zusätzlich Herstellerlizenzen, Zertifikate etc. bestätigt.
+  Zugeordnete Participants können zusätzlich Sell Orders erstellen.
+* *Abgelehnt* — Verifizierung gescheitert.
+
+Die folgende Matrix zeigt die resultierende Berechtigungslogik:
+
+[cols="4,^1,^1,^1,^1,^1,^1,^1", options="header"]
+|===
+| Fähigkeit | Explorer | Guest | Buyer | Seller | BA (unverif.) | BA (Buyer) | BA (Seller)
+
+| Landingpage sehen         | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| Markt lesen               |   | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| Business anlegen          |   | ✓ | — | — | — | — | —
+| Dokumente hochladen       |   | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| Buy Order erstellen       |   |   | ✓ | ✓ |   | ✓ | ✓
+| Matchings bearbeiten      |   |   | ✓ | ✓ |   | ✓ | ✓
+| Trades einsehen           |   |   | ✓ | ✓ |   | ✓ | ✓
+| Trade-Dokumente erzeugen  |   |   | ✓ | ✓ |   | ✓ | ✓
+| Sell Order erstellen      |   |   |   | ✓ |   |   | ✓
+| Auktion erstellen _(F9)_  |   |   |   | ✓ |   |   | ✓
+| Auf Auktion bieten _(F9)_ |   |   | ✓ | ✓ |   | ✓ | ✓
+| Mitglieder verwalten      |   |   |   |   | ✓ | ✓ | ✓
+| Business-Daten verwalten  |   |   |   |   | ✓ | ✓ | ✓
+| BA-Rechte verwalten       |   |   |   |   | ✓ | ✓ | ✓
+|===
+
+_BA = Business Admin. Die Spalten „BA (unverif./Buyer/Seller)" zeigen die Kombination aus
+Business-Admin-Rolle und Business-Verifizierungslevel._
+
+=== Domain-Driven Design — Taktische Patterns
+
+[[ddd-patterns]]
+==== Modellierungskonventionen
+
+Die Domänenlogik der Caviar Exchange ist komplex: Matching-Regeln, mehrstufige Verifizierung,
+Zustandsmaschinen für Orders und Deals, verbindliche Contracts. Taktische DDD-Patterns bieten
+erprobte Strukturierungskonventionen, die direkt auf die Module im Modulith (ADR-0005) abbildbar
+sind. Die folgenden Konventionen gelten einheitlich über alle Module und ergänzen die Hexagonale
+Architektur (ADR-0006) um fachliche Strukturierungsmuster.
+
+==== Aggregates
+
+Ein Aggregate ist ein Cluster zusammengehöriger Domain-Objekte mit einem definierten Root
+(Aggregate Root). Es definiert eine Konsistenzgrenze: Alle Invarianten werden innerhalb des
+Aggregates durchgesetzt, und nur die Root ist von außen zugreifbar.
+
+Konventionen:
+
+* Nur die Aggregate Root hat ein Repository (Secondary Port in der Hexagonalen Architektur)
+* Ein Aggregate liegt vollständig innerhalb eines Moduls (*Aggregate ⊆ Modul*) — die
+  Aggregate-Grenzen sind ein wesentlicher Input für den Modulschnitt
+* Keine Transaktion überspannt mehrere Aggregates in verschiedenen Modulen
+
+Die konkreten Aggregate-Definitionen je Modul werden gesondert erarbeitet.
+
+==== Value Objects
+
+Ein Value Object ist ein unveränderliches Objekt ohne eigenen Identifier, definiert
+ausschließlich durch seine Attribute. Value Objects werden gegenüber primitiven Typen
+bevorzugt — sie machen die Domänensprache explizit und verhindern Verwechslungen.
+
+Beispiele:
+
+* `Money` (Betrag + Währung) statt `BigDecimal`
+* `Quantity` (Menge + Einheit)
+* `ContractSnapshot` — unveränderlicher Datenabzug zum Zeitpunkt der Contract-Erstellung,
+  eingefroren aus Order- und Business-Daten. Macht das `contracts/`-Modul für Leseoperationen
+  autonom (vgl. DD-0004).
+
+==== Typed IDs
+
+Jedes Aggregate erhält einen typisierten Identifier als Kotlin Inline Class:
+
+[source,kotlin]
+----
+@JvmInline
+value class DealId(val value: UUID)
+----
+
+`DealId` und `OrderId` sind inkompatible Typen — eine Verwechslung wird vom Compiler
+erkannt. Kein Runtime-Overhead, da Kotlin Inline Classes zur Laufzeit zum unterliegenden
+Typ aufgelöst werden.
+
+==== Domain Services
+
+Für Domänenlogik, die zu keinem einzelnen Aggregate gehört, werden *Domain Services*
+eingesetzt — z.{nbsp}B. der Matching-Algorithmus, der Buy- und Sell-Orders aus verschiedenen
+Aggregates vergleicht.
+
+Ein Domain Service:
+
+* Hat keinen eigenen Zustand
+* Operiert auf Aggregates nur über deren öffentliche Schnittstellen
+* Lebt im `internal/domain/`-Paket des zugehörigen Moduls
+
+==== Konsistenzregeln
+
+* Nur die *Aggregate Root* hat ein Repository — kein direkter Zugriff auf untergeordnete
+  Domain-Objekte von außen
+* Keine Transaktion überspannt mehrere Aggregates in verschiedenen Modulen
+* Value Objects und Typed IDs in allen neuen Entities verwenden — keine rohen `UUID`- oder
+  `BigDecimal`-Typen in Methodensignaturen
+
+[[zustandsmaschinen]]
+=== Zustandsmaschinen
+
+Zustandsmaschinen steuern den Lebenszyklus von Orders, Deals und Contracts
+(<<section-runtime-view,Kapitel 6>>). In Stufe 2 kommt eine weitere Zustandsmaschine für den
+Auktions-Lifecycle hinzu (F9). Sie sind ein zentrales Mittel zur Durchsetzung der
+Qualitätsziele Funktionale Korrektheit (Prio 1) und Integrität (Prio 3).
+
+Konventionen:
+
+* Die Zustandsmaschine lebt im *Domain-Objekt* (Aggregate Root) — nicht im Use Case und
+  nicht in der Infrastruktur
+* `check(status == EXPECTED)` schützt Invarianten — es gibt keinen Weg, einen illegalen
+  Zustandsübergang durchzuführen
+* Der Use Case orchestriert: *load → transition → save*
+
+Durch diese Konvention ist die Geschäftslogik in reinem Kotlin testbar (Teststufe 1,
+<<teststrategie,Teststrategie>>), ohne Spring-Kontext oder Datenbank.
+
+Definierte Zustandsmaschinen:
+
+* *Business-Verifizierungsstufen* (Identity-Modul): Nicht verifiziert → Buyer verifiziert → Seller verifiziert;
+  Abgelehnt. Siehe <<section-building-block-view,Kapitel 5>>.
+* *Deal-Lifecycle* (Deals-Modul): Draft → InNegotiation (Stufe 2) → AwaitingConfirmation → Confirmed;
+  Expired, Cancelled. Siehe <<section-building-block-view,Kapitel 5>>.
+
+[[cqrs]]
+=== CQRS — Getrennte Lese- und Schreibpfade
+
+Command Query Responsibility Segregation (CQRS) trennt Schreib- und Lesepfade innerhalb
+jedes Moduls (DD-0004).
+
+*Command-Seite:*
+
+* Geht durch Domain-Logik, Use Cases und Repositories
+* Zustandsmaschine prüft Invarianten
+
+*Query-Seite:*
+
+* Eigener Primary Port (z.{nbsp}B. `DealQueryService`) als Teil der Modulith-API
+* Bypassed die Domain-Logik vollständig — optimierte Datenbankabfragen ohne Umweg über
+  Aggregates
+* ContractSnapshot als Autonomie-Mechanismus: Bei Contract-Erstellung werden relevante
+  Daten aus `orders/`, `identity/` und `deals/` als unveränderliches Value Object
+  (ContractSnapshot) eingefroren. Danach ist das `contracts/`-Modul für alle
+  Leseoperationen autonom.
+
+Modulübergreifende Lesezugriffe folgen einer inkrementellen Strategie (DD-0004):
+
+1. Strikt über Public Module-APIs (N+1 akzeptiert bei MVP-Nutzerzahlen)
+2. Batch-Methoden an der Module-API (bei messbarer Latenz)
+3. Reporting-Modul mit dokumentiertem Trade-off (wenn Batch nicht reicht)
+
+[[teststrategie]]
+=== Teststrategie
+
+Die Teststrategie nutzt die Hexagonale Architektur (ADR-0006) und den Modulith (ADR-0005),
+um fünf Teststufen mit steigender Integrationstiefe zu definieren:
+
+[cols="1,2,1,1,3,1", options="header"]
+|===
+| Stufe | Annotation | Spring? | DB? | Ziel | ~Dauer
+
+| 1 Domain
+| keine
+| Nein
+| Nein
+| Zustandsmaschine, Invarianten, Value Objects
+| ~5ms
+
+| 2 Use Cases
+| keine
+| Nein
+| Nein
+| Orchestrierung mit Fake-Ports
+| ~10ms
+
+| 3 Adapter
+| `@DataJpaTest`
+| Slice
+| H2/TC
+| JPA-Mapping Domain ↔ Datenbank
+| ~500ms
+
+| 4 Modul
+| `@ApplicationModuleTest`
+| Modul
+| H2/TC
+| Modul in Isolation mit echtem Spring
+| ~2s
+
+| 5 E2E
+| `@SpringBootTest`
+| Komplett
+| Komplett
+| Vollständige Integration
+| ~10s+
+|===
+
+Implementierungsdetails:
+
+* *Stufe 2 — Fake-Ports*: `InMemoryXxxRepository` als In-Memory-Implementierung der Secondary
+  Ports. Einmal schreiben, in allen Use-Case-Tests wiederverwenden — kein Mockito.
+* *Stufe 3 — Adapter-Tests*: Testen ausschließlich die Mapping-Korrektheit zwischen
+  Domain-Objekten und JPA-Persistenz — keine Domänenlogik.
+* *Stufe 4 — Modul-Tests*: Spring Modulith mockt andere Module automatisch. Der Test
+  fährt nur den Spring-Kontext des jeweiligen Moduls hoch.
+
+[[plattformgebuehren]]
+=== Plattformgebühren und Zahlungsabwicklung
+
+CX erhebt pro abgeschlossenem Trade eine prozentuale Transaktionsgebühr als Vermittlungsprovision.
+Dies gilt sowohl für Contracts aus dem Deal-Pfad als auch für Contracts aus Auktionen (F9, Stufe 2).
+Die Zahlungsabwicklung dieser Gebühr ist in zwei Ausbaustufen geplant.
+
+==== Abgrenzung zu Escrow (F8)
+
+Plattformgebühr und Escrow Service sind fachlich und regulatorisch klar zu trennen:
+
+[cols="1,2,2", options="header"]
+|===
+| Aspekt | Plattformgebühr (F5) | Escrow Service (F8)
+
+| Zweck
+| CX stellt eine Rechnung für die eigene Vermittlungsleistung
+| CX verwahrt Buyer-Gelder treuhänderisch und gibt sie bei Erfüllung an den Seller frei
+
+| Besitz von Kundengeldern
+| Nein — CX erhält ausschließlich die eigene Vergütung
+| Ja — CX kontrolliert temporär Gelder Dritter
+
+| Regulatorische Relevanz (ZAG/PSD2)
+| Nein (Stufe 1). Nein bei Nutzung eines lizenzierten PSP (Stufe 2).
+| Ja — treuhänderische Geldverwaltung ist ein Zahlungsdienst gem. ZAG §1.
+  BaFin-Lizenz erforderlich oder Partnerschaft mit lizenziertem Zahlungsdienstleister.
+
+| PCI DSS
+| Nein (Stufe 1). Minimaler Scope bei Hosted-Payment-Flows (Stufe 2).
+| Abhängig von Implementierung
+
+| KYC-Anforderungen
+| Bestehende Business-Verifizierung (KYB) reicht
+| Financial KYC (strenger), Anti-Geldwäsche-Anforderungen (AML)
+
+| MVP-Zugehörigkeit
+| Stufe 1 (rechnungsbasiert) ist Teil des MVP
+| Nicht Teil des MVP
+|===
+
+==== Stufe 1 — Rechnungsbasierte Abwicklung (MVP)
+
+Im MVP werden Plattformgebühren ausschließlich über klassische Rechnungsstellung abgewickelt.
+CX erstellt Rechnungen an die beteiligten Businesses und der Zahlungseingang erfolgt
+außerhalb der Plattform (Überweisung).
+
+Vorteile:
+
+* Keine regulatorischen Anforderungen über das allgemeine Handelsrecht hinaus
+* Keine PCI-DSS-Compliance, kein Umgang mit Kartendaten
+* Keine Verträge mit Zahlungsdienstleistern nötig
+* Passt zum B2B-Kontext — Unternehmen erwarten Rechnungen mit Zahlungsziel
+
+Risiken:
+
+* Erhöhter manueller Aufwand bei Rechnungserstellung, Zahlungsabgleich und Mahnwesen —
+  bei nur einer Entwicklungsperson relevant
+* Außenstände durch lange Zahlungsziele möglich
+
+==== Stufe 2 — Integration von Zahlungsdiensten (Post-MVP)
+
+Langfristig sollen Zahlungsdienste (z.{nbsp}B. Stripe, PayPal, SEPA-Lastschrift) integriert werden,
+um den Gebühreneinzug zu automatisieren. CX nutzt dabei einen lizenzierten Payment Service
+Provider (PSP) — CX selbst verarbeitet keine Kartendaten und kontrolliert keine Kundengelder.
+
+Voraussetzungen:
+
+* CX muss sich als Plattform beim PSP verifizieren lassen (z.{nbsp}B. Stripe Connect: KYC der
+  Plattform, Geschäftsmodell-Prüfung)
+* Je nach Integrationstiefe: PCI-DSS-Selbstauskunft (SAQ A bei Hosted-Flows, kein
+  vollständiges PCI-Audit)
+* Nutzer benötigen ggf. Accounts beim PSP (z.{nbsp}B. Stripe Connected Accounts) oder
+  zahlen als Gast über Hosted-Payment-Pages
+
+Architektonische Vorbereitung:
+
+* Die Gebührenlogik ist als eigenständiges Billing-Modul im Modulith umgesetzt
+  (<<section-building-block-view,Kapitel 5>>). Das `BillingProfile` speichert individuelle
+  Gebührensätze pro Business (durch Admin konfigurierbar). Im MVP delegiert das Modul an
+  einen Rechnungs-Adapter, später an einen PSP-Adapter.
+* Stabile Integrationspunkte im Contracts-Modul — der Contract als einheitlicher
+  Anknüpfungspunkt für Gebührenberechnung, unabhängig vom Erzeugerpfad (Deal oder Auktion).
+  Der Zustandsübergang _completed_ im Fulfillment (vgl. Prozess 7,
+  <<section-runtime-view,Kapitel 6>>) dient als Trigger.
+
+==== Offene Fragen
+
+===== Allgemein (betreffen beide Stufen)
+
+[cols="1,5,2", options="header"]
+|===
+| Nr. | Frage | Status
+
+| G1
+| *Wer zahlt die Gebühr?* Nur der Buyer? Nur der Seller? Beide (Split)? Wenn Split — zu welchen Anteilen?
+| Offen
+
+| G2
+| *Prozentsatz:* Fixer Prozentsatz oder volumenabhängig gestaffelt
+  (z.{nbsp}B. Rabatte ab bestimmtem Monatsvolumen)?
+| Offen
+
+| G3
+| *Berechnungsgrundlage:* Wird die Gebühr auf den Netto- oder Bruttowert des Deals berechnet?
+| Offen
+
+| G4
+| *Fälligkeit:* Pro Transaktion oder gesammelt pro Abrechnungszeitraum (monatlich)?
+| Offen
+
+| G5
+| *Umsatzsteuer:* Wie wird die MwSt. auf die Plattformgebühr behandelt?
+  CX als Leistungserbringer → Reverse-Charge bei B2B innerhalb der EU?
+| Offen
+
+| G6
+| *Stornierungen/Disputes:* Was passiert mit der Gebühr, wenn ein Contract storniert wird
+  oder ein Dispute entsteht?
+| Offen
+
+| G7
+| *Mindestgebühr / Höchstgebühr:* Gibt es Unter- oder Obergrenzen pro Transaktion?
+| Offen
+
+| G8
+| *Transparenz:* Wird die Gebühr dem Nutzer vor Deal-Bestätigung angezeigt (Gebührenvorschau)?
+| Offen
+
+| G9
+| *Buchhalterische Anforderungen:* Welche Anforderungen an Rechnungsformat,
+  Aufbewahrungsfristen und GoBD-Konformität bestehen?
+| Offen
+
+| G10
+| *Währung:* Nur EUR oder auch andere Währungen?
+  Wie wird bei Cross-Border-Deals verfahren?
+| Offen
+|===
+
+===== Stufe 1 — Rechnungsbasierte Abwicklung
+
+[cols="1,5,2", options="header"]
+|===
+| Nr. | Frage | Status
+
+| R1
+| *Rechnungsrhythmus:* Eine Rechnung pro Transaktion oder Sammelrechnung
+  (z.{nbsp}B. monatlich)?
+| Offen
+
+| R2
+| *Rechnungserstellung:* Manuell oder automatisiert?
+  Anbindung an Buchhaltungssoftware (z.{nbsp}B. lexoffice, sevDesk, DATEV)?
+| Offen
+
+| R3
+| *Zahlungsziel:* Welches Zahlungsziel wird gewährt (14 / 30 / 60 Tage)?
+| Offen
+
+| R4
+| *Zahlungseingang:* Wie wird der Zahlungseingang abgeglichen
+  (manuell, CAMT.053-Import, API)?
+| Offen
+
+| R5
+| *Mahnwesen:* Wie werden überfällige Rechnungen behandelt?
+  Automatisierte Mahnstufen?
+| Offen
+
+| R6
+| *Konsequenzen bei Nichtzahlung:* Sperrung des Accounts?
+  Einschränkung der Trading-Rechte?
+| Offen
+
+| R7
+| *Rechnungsadressat:* Wird die Rechnung an den User oder an das Business gestellt?
+| Offen
+
+| R8
+| *Rechnungsinhalte:* Welche Transaktionsdetails müssen auf der Rechnung erscheinen?
+| Offen
+|===
+
+===== Stufe 2 — Zahlungsdienst-Integration
+
+[cols="1,5,2", options="header"]
+|===
+| Nr. | Frage | Status
+
+| Z1
+| *Provider-Wahl:* Welche Zahlungsdienste sollen unterstützt werden?
+  (Stripe, PayPal, Kreditkarte direkt, SEPA-Lastschrift?)
+| Offen
+
+| Z2
+| *Plattform-Verifizierung:* Bei Stripe Connect oder PayPal for Marketplaces
+  muss sich CX als Plattform verifizieren lassen (KYC). Ist das eingeplant?
+| Offen
+
+| Z3
+| *PCI-DSS-Scope:* Werden Kartendaten direkt verarbeitet (hoher PCI-Scope)
+  oder nur über Hosted-Payment-Pages / tokenisierte Flows (minimaler Scope)?
+| Offen
+
+| Z4
+| *Nutzer-Onboarding:* Müssen Buyer/Seller eigene Accounts beim Zahlungsdienst
+  anlegen (z.{nbsp}B. Stripe Connected Accounts)? Oder zahlen sie als Gast?
+| Offen
+
+| Z5
+| *Regulatorische Anforderungen:* Greift bei Gebühreneinzug via Zahlungsdienst
+  eine Lizenzpflicht (ZAG, PSD2)? Ist CX dann selbst Zahlungsdienstleister?
+| Vorläufig geklärt — Nein, wenn via lizenzierten PSP. Rechtliche Bestätigung ausstehend.
+
+| Z6
+| *Split Payments:* Soll der Zahlungsdienst die Gebühr automatisch bei der
+  Transaktion einbehalten (Payment Facilitation) oder separat einziehen?
+| Offen
+
+| Z7
+| *Rückfall auf Rechnung:* Bleibt die rechnungsbasierte Option parallel bestehen,
+  oder ersetzt Stufe 2 die Stufe 1 vollständig?
+| Offen
+
+| Z8
+| *Kosten:* Transaktionsgebühren der Zahlungsdienste
+  (Stripe: ~1,5–2,5{nbsp}% + 0,25{nbsp}€ in EU) — werden diese auf den Nutzer
+  umgelegt oder von CX getragen?
+| Offen
+|===
+
+=== Datenschutz (DSGVO)
+// TODO: Konzept ausarbeiten
+* Verarbeitung personenbezogener Daten (Basisdaten, Geschäftsdokumente im Verification Center)
+* Speicherfristen, Löschkonzept, Auskunftsrecht
+* Auftragsverarbeitung bei externem Hosting
+
+=== Vertragsrecht
+// TODO: Konzept ausarbeiten
+* Die Plattform hält verbindliche Contracts zwischen Dritten fest
+* Anforderungen an Nachweisbarkeit und Archivierung von Vertragsbestätigungen
+* Rechtliche Verbindlichkeit digital bestätigter Deals klären

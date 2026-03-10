@@ -1,0 +1,43 @@
+{
+  // ---------- General ----------
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "editor.formatOnSave": true,
+  "editor.rulers": [
+    120
+  ],
+  "editor.wordWrap": "on",
+  "editor.wordWrapColumn": 120,
+  // ---------- AsciiDoc ----------
+  "asciidoc.extensions.enableKroki": true,
+  "asciidoc.preview.useEditorStyle": true,
+  "asciidoc.preview.asciidoctorAttributes": {
+    "kroki-server-url": "https://kroki.io",
+    "toc": "left",
+    "toclevels": "3",
+    "sectnums": "",
+    "icons": "font"
+  },
+  // Recommended: keep includes stable and readable
+  "files.associations": {
+    "*.adoc": "asciidoc",
+    "*.puml": "plantuml",
+    "*.dsl": "structurizr"
+  },
+  // PlantUML server
+  "plantuml.render": "PlantUMLServer",
+  "plantuml.server": "http://localhost:8082",
+  // If your diagrams use !include or relative paths
+  "plantuml.includePath": [
+    "docs/diagrams",
+    "docs/diagrams/uml",
+    "docs/diagrams/c4"
+  ],
+  // ---------- Structurizr DSL ----------
+  // Keep DSL readable and consistent
+  "[structurizr]": {
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true
+  }
+}

@@ -1,0 +1,195 @@
+@startuml entity_overview
+title Entity-Uebersicht — Aggregates und Value Objects nach Modulen
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam class {
+  BackgroundColor<<aggregate>> #FEFECE
+  BackgroundColor<<valueobject>> #E8F5E9
+  BackgroundColor<<domainservice>> #E3F2FD
+}
+
+' === Identity Modul ===
+package "identity" as ident #F5F5F5 {
+  class Participant <<aggregate>> {
+    **ParticipantId** : UUID
+    --
+    name : String
+    email : String
+    registrationStatus : RegistrationStatus
+    businessId : BusinessId?
+  }
+
+  class Business <<aggregate>> {
+    **BusinessId** : UUID
+    --
+    companyName : String
+    legalForm : String
+    registrationData : RegistrationData
+    verificationStatus : VerificationStatus
+  }
+
+  class VerificationDocument <<valueobject>> {
+    documentType : DocumentType
+    expiryDate : LocalDate
+    status : DocumentStatus
+  }
+
+  Business *-- "0..*" VerificationDocument
+  Participant ..> Business : "businessId\n(optional)"
+}
+
+' === Orders Modul ===
+package "orders" as ord #F5F5F5 {
+  class SellOrder <<aggregate>> {
+    **SellOrderId** : UUID
+    --
+    businessId : BusinessId
+    productParameters : ProductParameters
+    priceLogic : PriceLogic
+    orderStatus : OrderStatus
+  }
+
+  class BuyOrder <<aggregate>> {
+    **BuyOrderId** : UUID
+    --
+    businessId : BusinessId
+    productParameters : ProductParameters
+    priceConstraints : PriceConstraints
+    orderStatus : OrderStatus
+  }
+
+  class ProductParameters <<valueobject>> {
+    sorte : CaviarType
+    quantity : Quantity
+    haltbarkeit : LocalDate
+    citesCategory : CitesCategory
+    qualitaet : QualityGrade
+    verpackung : PackagingType
+  }
+
+  class Money <<valueobject>> {
+    amount : BigDecimal
+    currency : Currency
+  }
+
+  class Quantity <<valueobject>> {
+    amount : BigDecimal
+    unit : Unit
+  }
+
+  class MatchingService <<domainservice>> {
+    findMatches(businessId) : List<Match>
+    --
+    //Stufe 2 — nicht MVP//
+  }
+
+  SellOrder *-- ProductParameters
+  BuyOrder *-- ProductParameters
+  SellOrder *-- Money : "preis"
+  SellOrder ..> ident.Business : "businessId"
+  BuyOrder ..> ident.Business : "businessId"
+}
+
+' === Deals Modul ===
+package "deals" as deal #F5F5F5 {
+  class Deal <<aggregate>> {
+    **DealId** : UUID
+    --
+    sellOrderId : SellOrderId
+    buyOrderId : BuyOrderId?
+    buyerBusinessId : BusinessId
+    sellerBusinessId : BusinessId
+    initialPrice : Money
+    dealStatus : DealStatus
+  }
+
+  class NegotiationEntry <<valueobject>> {
+    initiator : BusinessId
+    proposedChanges : Map
+    timestamp : Instant
+    --
+    //Stufe 2 — nicht MVP//
+  }
+
+  Deal *-- "0..*" NegotiationEntry
+  Deal ..> ord.SellOrder : "sellOrderId"
+  Deal ..> ord.BuyOrder : "buyOrderId\n(optional)"
+  Deal ..> ident.Business : "buyerBusinessId,\nsellerBusinessId"
+}
+
+' === Contracts Modul ===
+package "contracts" as con #F5F5F5 {
+  class Contract <<aggregate>> {
+    **ContractId** : UUID
+    --
+    dealId : DealId?
+    buyerBusinessId : BusinessId
+    sellerBusinessId : BusinessId
+    contractSnapshot : ContractSnapshot
+    contractStatus : ContractStatus
+  }
+
+  class ContractSnapshot <<valueobject>> {
+    productParameters : ProductParameters
+    agreedPrice : Money
+    agreedQuantity : Quantity
+    buyerBusinessName : String
+    sellerBusinessName : String
+    snapshotTimestamp : Instant
+  }
+
+  Contract *-- ContractSnapshot
+  Contract ..> deal.Deal : "dealId\n(optional)"
+  Contract ..> ident.Business : "buyerBusinessId,\nsellerBusinessId\n(via ContractSnapshot)"
+}
+
+' === Fulfillment Modul ===
+package "fulfillment" as ful #F5F5F5 {
+  class Fulfillment <<aggregate>> {
+    **FulfillmentId** : UUID
+    --
+    contractId : ContractId
+    fulfillmentStatus : FulfillmentStatus
+    --
+    //Details TBD — Stufe 3//
+  }
+
+  Fulfillment ..> con.Contract : "contractId"
+}
+
+' === Billing Modul ===
+package "billing" as bill #F5F5F5 {
+  class BillingProfile <<aggregate>> {
+    **BillingProfileId** : UUID
+    --
+    businessId : BusinessId
+    feePercentage : BigDecimal
+    configuredBy : ParticipantId
+    configuredAt : Instant
+  }
+
+  class Invoice <<aggregate>> {
+    **InvoiceId** : UUID
+    --
+    contractId : ContractId
+    businessId : BusinessId
+    feeAmount : Money
+    invoiceStatus : InvoiceStatus
+  }
+
+  Invoice ..> con.Contract : "contractId"
+  Invoice ..> ident.Business : "businessId"
+  BillingProfile ..> ident.Business : "businessId"
+}
+
+' === Legende ===
+legend bottom left
+  |= Farbe |= Bedeutung |
+  | <#FEFECE> | Aggregate (Root) |
+  | <#E8F5E9> | Value Object |
+  | <#E3F2FD> | Domain Service |
+  | <&arrow-right> | Komposition (Value Object gehoert zum Aggregate) |
+  | <&ellipses> ..> | Cross-Modul-Referenz (ueber Typed ID) |
+end legend
+
+@enduml

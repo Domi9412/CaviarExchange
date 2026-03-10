@@ -1,0 +1,30 @@
+
+= Diagramme
+
+include::../styles/attributes.adoc[]
+
+== Ziele
+* Diagramme sind Teil der Architektur (nicht nur Deko).
+* Verbindliche Diagramme liegen in PlantUML und Structurizr DSL (versionierbar, reviewbar).
+* `.puml` und `.dsl` Dateien sind die *Source of Truth*.
+
+== Konventionen
+* C4 für Überblick (Kontext/Container/Komponenten) – optional
+* UML (State/Sequence/Class) für Details
+* Jede Diagrammdatei hat:
+  - klaren Titel
+  - "Draft" solange nicht final
+  - Link aus arc42-Kapitel, wo sie fachlich hingehört
+
+== Rendering
+
+Diagramme werden zur Build-Zeit von https://kroki.io[Kroki] gerendert.
+AsciiDoc-Dateien binden PlantUML/Structurizr direkt via Block-Makros ein:
+
+[source,asciidoc]
+----
+[plantuml,format=svg]
+....
+\include::{diagrams-dir}/uml/use_case_overview.puml[]
+....
+----

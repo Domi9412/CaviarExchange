@@ -1,0 +1,32 @@
+services:
+  kroki:
+    image: yuzutech/kroki:latest
+    ports:
+      - "8000:8000"
+
+  docs:
+    build:
+      context: .
+      dockerfile: Dockerfile.docs
+    depends_on:
+      - kroki
+    volumes:
+      - .:/workspace:ro
+      - docs-site:/site
+    command: >
+      bash -c "mkdir -p /site/images &&
+      asciidoctor -r asciidoctor-kroki -a kroki-server-url=http://kroki:8000 -a kroki-fetch-diagram -a imagesoutdir=/site/images -a allow-uri-read -a toc=left -a toclevels=3 -o /site/index.html arc42/arc42.adoc &&
+      echo '--- Docs available at http://localhost:8081 ---'"
+
+  serve:
+    image: nginx:alpine
+    depends_on:
+      docs:
+        condition: service_completed_successfully
+    volumes:
+      - docs-site:/usr/share/nginx/html:ro
+    ports:
+      - "8081:80"
+
+volumes:
+  docs-site:

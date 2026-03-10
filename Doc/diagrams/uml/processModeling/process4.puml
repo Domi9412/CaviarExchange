@@ -1,0 +1,57 @@
+@startuml
+title 🌿 Prozess 4 – Buy Order und Buyer-Interaktion
+
+skinparam shadowing false
+skinparam roundcorner 14
+skinparam activity {
+  BackgroundColor #E8F0FE
+  BorderColor #2C65A8
+}
+skinparam note {
+  BackgroundColor #FFF7CC
+  BorderColor #E0B000
+}
+skinparam swimlane {
+  BorderColor #999999
+}
+
+|Participant|
+start
+:Interaktion mit existierender Sell Order?;
+if (Bestehende Sell Order?) then (Ja)
+  :Bedingungen festlegen;
+else (Nein)
+  :Neue Buy Order erstellen;
+  :Produktinformationen eingeben;
+  note right
+  - Kategorie, Art, Qualität, Herkunft
+  - Verpackung, Menge, Teilmengen
+  - Lieferort, Abholort
+  - Lieferfenster / Dringlichkeit
+  end note
+  :Preislogik festlegen;
+  note right
+  - Fester Zielpreis oder Preisrange
+  end note
+endif
+
+|Plattform / System|
+:Buy Order registrieren;
+note right
+- Status "Entwurf" → "Aktiv"
+- Lebensdauer (z. B. 14 Tage)
+- Sichtbarkeit: sichtbar / unsichtbar
+end note
+
+|Plattform / System|
+:Matching mit existierenden Sell Orders;
+:Match-Ergebnisse liefern;
+
+|Participant|
+:Buy Order überarbeiten / pausieren / löschen;
+
+|Plattform / System|
+:Deal-Intent erzeugen / Match-Vorschläge generieren;
+
+stop
+@enduml

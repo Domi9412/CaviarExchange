@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:arc42.de)",
+      "WebFetch(domain:docs.arc42.org)",
+      "WebFetch(domain:c4model.com)"
+    ]
+  }
+}

@@ -1,0 +1,84 @@
+@startuml deal_lifecycle_state_machine
+title Deal-Lifecycle — Zustandsautomat
+
+[*] --> Draft : Buyer initiiert\nDeal-Intent
+
+state "Draft" as Draft {
+}
+
+state "InNegotiation" as InNegotiation {
+}
+
+state "AwaitingConfirmation" as AwaitingConfirmation {
+}
+
+state "Confirmed" as Confirmed {
+}
+
+state "Expired" as Expired {
+}
+
+state "Cancelled" as Cancelled {
+}
+
+' === MVP-Pfad (vereinfacht, ohne Verhandlung) ===
+Draft --> AwaitingConfirmation : Buyer akzeptiert\nParameter (MVP)
+
+' === Stufe-2-Pfad (mit Verhandlung) ===
+Draft --> InNegotiation : Partei schlägt\nÄnderung vor (Stufe 2)
+InNegotiation --> InNegotiation : Offer / CounterOffer\n(NegotiationEntry)
+InNegotiation --> AwaitingConfirmation : Beide Parteien\nakzeptieren Parameter
+
+' === Bestätigung ===
+AwaitingConfirmation --> AwaitingConfirmation : Erste Partei bestätigt
+AwaitingConfirmation --> Confirmed : Zweite Partei bestätigt
+
+' === Abschluss ===
+Confirmed --> [*] : Contract erzeugt\nvia ContractService
+
+' === Abbruch & Timeout ===
+Draft --> Cancelled : Buyer oder Seller\nbricht ab
+Draft --> Expired : Gültigkeitsdauer\nabgelaufen
+InNegotiation --> Cancelled : Buyer oder Seller\nbricht ab
+InNegotiation --> Expired : Gültigkeitsdauer\nabgelaufen
+AwaitingConfirmation --> Cancelled : Buyer oder Seller\nbricht ab
+AwaitingConfirmation --> Expired : Gültigkeitsdauer\nabgelaufen
+
+note right of Draft
+  Systemseitig erzeugt.
+  Enthält initialPrice
+  (eingefrorener Preis aus Order).
+  Order bleibt aktiv.
+end note
+
+note right of InNegotiation
+  Stufe 2 — im MVP
+  nicht genutzt, aber im
+  Datenmodell vorhanden.
+end note
+
+note right of AwaitingConfirmation
+  Beide Parteien müssen
+  unabhängig bestätigen.
+  Reihenfolge beliebig.
+end note
+
+note right of Confirmed
+  Eingefroren — keine
+  Mutationen mehr möglich.
+  Contract wird erzeugt.
+end note
+
+note bottom of Expired
+  Automatisch durch
+  Gültigkeitsdauer.
+  Orders bleiben bestehen.
+end note
+
+note bottom of Cancelled
+  Manueller Abbruch
+  durch eine Partei.
+  Orders bleiben bestehen.
+end note
+
+@enduml

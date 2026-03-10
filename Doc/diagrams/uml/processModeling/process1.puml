@@ -1,0 +1,63 @@
+@startuml verification
+title Prozess 1 – Registrierung & Freischaltung durch Admin
+
+'=====================
+' VISUELLE VERBESSERUNG
+'=====================
+skinparam shadowing false
+skinparam roundcorner 14
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam activity {
+  BackgroundColor #E8F0FE
+  BorderColor #2C65A8
+}
+skinparam note {
+  BackgroundColor #FFF7CC
+  BorderColor #E0B000
+}
+skinparam swimlane {
+  BorderColor #999999
+}
+
+'=====================
+' PHASE 1: Registrierung
+'=====================
+|Participant|
+start
+:Registrierungsseite öffnen;
+:Basisdaten eingeben;
+note right
+- Name, geschäftliche E-Mail, Passwort, Herkunft
+end note
+:Registrierung absenden;
+
+|Plattform / System|
+:Registrierungsanfrage anlegen (ausstehend);
+
+'=====================
+' PHASE 2: Prüfung durch Admin
+'=====================
+|Admin|
+:Ausstehende Registrierungsanfragen\nim Admin-Bereich einsehen;
+:Basisdaten prüfen;
+if (Freischalten?) then (✅ Ja)
+  :Explorer zum Guest ernennen;
+else (❌ Nein)
+  :Registrierungsanfrage ablehnen;
+  stop
+endif
+
+'=====================
+' PHASE 3: Anmeldung
+'=====================
+|Participant|
+:Anmelden (Guest-Zugriff);
+note right
+- Lesezugriff auf den Markt
+- Verification Center (Dokumente hochladen)
+- Erklärung des weiteren Verifizierungsprozesses
+end note
+
+stop
+@enduml

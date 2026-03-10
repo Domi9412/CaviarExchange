@@ -1,0 +1,233 @@
+= ADR-0004: Trennung in zwei Frontend-Anwendungen (Landing Page + Web App)
+:status: akzeptiert
+:datum: 2026-02-20
+:entscheider: Architekt
+:tags: Architektur, Frontend, Deployment, SEO
+
+[cols="1,3"]
+|===
+| *Status* | *{status}*
+| *Datum* | *{datum}*
+| *Entscheider* | *{entscheider}*
+| *Tags* | *{tags}*
+|===
+
+== Kontext
+
+Die CX-Plattform hat zwei grundlegend verschiedene Frontend-Bereiche mit unterschiedlichen
+technischen Anforderungen:
+
+* Die **Landing Page** ist öffentlich zugänglich, richtet sich an Explorer (anonyme Besucher,
+  vgl. Kapitel 1) und muss SEO-optimiert sein (vgl. Kapitel 2: „SEO nur für LandingPage").
+  Sie soll vor der eigentlichen Anwendung online gehen, um frühzeitig Marktpräsenz aufzubauen
+  und E-Mail-Adressen interessierter Geschäftspartner zu sammeln (Lead-Generierung).
+* Die **Web App** ist die authentifizierte Handelsplattform für verifizierte Participants
+  (Guest, Buyer, Seller, Business Admin, Admin). Sie benötigt kein SEO, dafür aber komplexe
+  Echtzeit-Interaktionen (WebSockets/SSE), umfangreiches State Management und eine enge
+  Anbindung an das Spring-Boot-Backend.
+
+Diese Unterschiede betreffen Rendering-Strategie (SSG/SSR vs. Client-Side Rendering),
+Deployment-Anforderungen (CDN vs. Server-Infrastruktur), Zielgruppen und Zeitplanung.
+
+Daraus ergibt sich die Frage: **Sollen Landing Page und Web App als eine gemeinsame Anwendung
+oder als zwei getrennte technische Artefakte umgesetzt werden?**
+
+Die Entscheidung hat direkte Auswirkungen auf:
+
+* die Möglichkeit eines phasenweisen Go-to-Market,
+* die Hosting-Kosten in der Anfangsphase (Constraint: kein Budget),
+* die SEO-Qualität der öffentlichen Präsenz,
+* die Framework-Wahl und Wartbarkeit beider Frontends,
+* die Fehler-Isolation zwischen öffentlicher Seite und Handelsplattform.
+
+Ein Reverse Proxy wird in jedem Fall benötigt, um zwischen Frontend(s) und Backend zu routen.
+Die Trennung in zwei Anwendungen erzeugt daher keinen grundsätzlich neuen Infrastrukturbedarf,
+sondern lediglich eine zusätzliche Routing-Regel — oder bei Subdomain-basiertem Routing
+(z.{nbsp}B. `app.caviar-exchange.com`) gar keinen Mehraufwand.
+
+== Entscheidung
+
+Landing Page und Web App werden als **zwei separate Frontend-Anwendungen** im Monorepo
+(ADR-0003) entwickelt und unabhängig deployed.
+
+*Landing Page:*
+
+* Framework: Next.js mit Static Site Generation (SSG) und selektivem SSR.
+  Die detaillierte Technologiebegründung (Framework-Wahl, Rendering-Strategie,
+  Deployment-Modell, Lead-Generierung) ist in DD-0003 dokumentiert.
+* Zielgruppe: Explorer (anonyme Besucher)
+* Geht im ersten Schritt live (Phase 1)
+
+*Web App:*
+
+* Framework: Noch offen — muss aus dem React-Ökosystem stammen, TypeScript ist Pflicht
+  (vgl. Kapitel 2). Die Entscheidung wird als separater ADR dokumentiert, sobald die
+  Anforderungen an die Web App konkreter sind.
+* Deployment: Eigene Infrastruktur mit WebSocket-Unterstützung
+* Zielgruppe: Authentifizierte Participants
+* Folgt im zweiten Schritt (Phase 2)
+
+*Routing:* Subdomain-basiert — `caviar-exchange.com` für die Landing Page,
+`app.caviar-exchange.com` für die Web App. Dadurch sind beide Anwendungen infrastrukturell
+entkoppelt und können auf unterschiedlichen Hosts betrieben werden.
+
+*Shared Code:* Gemeinsame Artefakte (Design-Tokens, TypeScript-Types, ggf. UI-Komponenten)
+werden als Workspace-Pakete im Monorepo verwaltet.
+
+== Betrachtete Alternativen
+
+=== Eine gemeinsame Next.js-Anwendung
+
+Beschreibung:
+Landing Page und Web App werden in einer einzigen Next.js-Anwendung umgesetzt. Next.js bietet
+sowohl SSG/SSR als auch Client-Side Rendering, sodass unterschiedliche Rendering-Strategien
+pro Route konfiguriert werden können.
+
+Vorteile:
+
+* Ein Deployment-Artefakt, ein Build-Prozess, ein Framework
+* Kein Shared-Code-Management nötig — alles in einer Codebasis
+* Routing zwischen Landing Page und App intern gelöst
+
+Nachteile:
+
+* *Kein unabhängiges Deployment* — Ein Deployment betrifft immer beide Bereiche. Ein Bug
+  in der Web App kann die öffentliche Landing Page mit herunterziehen.
+* *Phased Rollout erschwert* — Die Landing Page kann nicht separat live gehen, ohne den
+  gesamten (noch unfertigen) App-Code mitzuliefern
+* *Überdimensioniertes Framework für die Web App* — Next.js ist auf SSR/SSG optimiert; die
+  Web App benötigt weder SSR noch SEO. Der SSR-Overhead (Hydration, Server Components)
+  erzeugt Komplexität ohne Nutzen für den authentifizierten Bereich.
+* *Bundle-Kopplung* — Die Web App (komplexe Interaktionen, WebSocket-Logik) und die
+  Landing Page (Animationen, Marketing-Inhalte) teilen sich den Build. Änderungen an
+  einem Bereich können den anderen beeinflussen.
+* *Kein CDN-Deployment* — Die gesamte Anwendung benötigt einen Node.js-Server, auch wenn
+  die Landing Page allein als statische Site ausgeliefert werden könnte
+* *Wartbarkeit* — Bei wachsender Codebasis wird die Trennung der Concerns innerhalb
+  eines Monolithen zunehmend schwierig (Qualitätsziel Prio 5)
+
+=== Zwei getrennte Frontend-Anwendungen (gewählt)
+
+Beschreibung:
+Landing Page (Next.js, SSG/SSR) und Web App (Framework offen, React-Ökosystem) werden als
+zwei separate Anwendungen im Monorepo entwickelt und unabhängig deployed. Gemeinsamer Code
+wird über Workspace-Pakete geteilt.
+
+Vorteile:
+
+* *Unabhängiges Deployment* — Landing Page auf CDN (hohe Verfügbarkeit, globale Performance),
+  Web App separat mit Backend-Anbindung
+* *Optimales Rendering pro Anwendungsfall* — SSG/SSR für SEO, Client-Side Rendering
+  für die interaktive App
+* *Phased Rollout möglich* — Landing Page geht zuerst live und sammelt Leads, Web App
+  folgt später — ohne technische Abhängigkeit
+* *Fehler-Isolation* — Ein Problem in der Web App beeinträchtigt nicht die öffentliche
+  Landing Page
+* *Framework-Freiheit* — Die Web App kann das optimale Framework für komplexe
+  Echtzeit-Interaktionen wählen, ohne an Next.js gebunden zu sein
+* *Kleinere, fokussierte Bundles* je Anwendung
+* *Team-Skalierung* — Bei wachsendem Team können Landing Page und App von verschiedenen
+  Personen verantwortet werden
+
+Nachteile:
+
+* *Monorepo-Tooling nötig* — Workspace-Management (npm/pnpm Workspaces oder Turborepo)
+  für gemeinsamen Code
+* *Shared-Code-Management* — Design-Tokens, UI-Komponenten und Typen müssen als separate
+  Pakete gepflegt werden
+* *Zwei Build-Pipelines* in CI/CD (durch ADR-0003 und Path-Filter bereits konzeptionell
+  vorbereitet)
+* Initialer Mehraufwand für Projektstruktur
+
+=== Single Page Application mit Prerendering
+
+Beschreibung:
+Eine einzige React-SPA (z.{nbsp}B. mit Vite), die für SEO-relevante Seiten Prerendering-Tools
+(z.{nbsp}B. prerender.io, react-snap) einsetzt.
+
+Vorteile:
+
+* Ein Framework, ein Build-Prozess
+* Bekanntes SPA-Modell
+
+Nachteile:
+
+* *Fragiles Prerendering* — Prerendering-Tools sind schwer wartbar und liefern für
+  dynamische SEO-Inhalte deutlich schlechtere Ergebnisse als echtes SSG/SSR
+  (Crawler-Kompatibilität, Ladezeiten, Core Web Vitals)
+* *Kein CDN-Deployment* — SPA benötigt Server für Client-Side Routing (Fallback)
+* *Bundle-Overhead* — Gesamte App muss geladen werden, auch wenn nur die Landing Page
+  besucht wird
+* *Kein Phased Rollout* — Alles oder nichts
+
+== Kosten-Nutzen-Analyse
+
+=== Kosten (Mehraufwand durch Trennung)
+
+* *Einmaliger Setup:* Monorepo-Workspace-Struktur einrichten. npm/pnpm Workspaces
+  unterstützen dies nativ — geschätzter Aufwand: wenige Stunden.
+* *Shared-Code-Paket:* Design-Tokens und ggf. UI-Komponenten als Workspace-Paket
+  extrahieren. Lohnt sich erst bei signifikantem Shared Code; kann inkrementell erfolgen.
+* *Zweite Build-Pipeline:* Path-basierte CI/CD analog zu ADR-0003 bereits konzeptionell
+  vorgesehen. Inkrementeller Aufwand gering.
+* *Subdomain-Konfiguration:* DNS-Eintrag für `app.caviar-exchange.com`. Minimal, da
+  ein Reverse Proxy für die Backend-Anbindung ohnehin benötigt wird.
+
+=== Nutzen
+
+* *Phased Go-to-Market:* Landing Page kann Wochen oder Monate vor der Web App live gehen
+  und Leads sammeln — ohne auf die Backend-Fertigstellung zu warten.
+* *Minimale Hosting-Kosten:* CDN-Deployment der Landing Page ist bei Anbietern wie Vercel,
+  Netlify oder Cloudflare Pages im kostenlosen Tier möglich — kompatibel mit der Constraint
+  „kein Budget anfangs" (Kapitel 2).
+* *SEO-Qualität:* Echtes SSG mit Next.js garantiert optimale Suchmaschinenindexierung,
+  schnelle Ladezeiten und gute Core Web Vitals — keine fragilen Workarounds.
+* *Fehler-Isolation:* Die öffentliche Landing Page bleibt verfügbar, selbst wenn die
+  Web App Probleme hat. Für die Außenwirkung gegenüber potenziellen Geschäftspartnern
+  besonders relevant.
+* *Framework-Optimierung:* Jede Anwendung nutzt das für ihren Zweck optimale Framework —
+  kein Kompromiss.
+* *Wartbarkeit (Qualitätsziel Prio 5):* Zwei kleine, fokussierte Codebasen sind für ein
+  Ein-Personen-Team leichter zu warten als ein Frontend-Monolith.
+
+=== Bewertung
+
+Der Mehraufwand ist gering und einmalig (Workspace-Setup, CI/CD-Pipeline). Der Nutzen —
+phased Rollout, kostenfreies CDN-Hosting, Fehler-Isolation, Framework-Freiheit — überwiegt
+deutlich, insbesondere unter den Constraints eines Ein-Personen-Teams ohne Budget.
+
+== Konsequenzen
+
+=== Positive Auswirkungen
+
+* Unabhängiges Deployment und Fehler-Isolation zwischen öffentlicher Landing Page und
+  authentifizierter Web App
+* Phased Rollout: Landing Page sammelt Leads, während die Web App noch entwickelt wird
+* Optimale SEO durch SSG mit Next.js — kein Kompromiss durch gemeinsamen Build
+* CDN-Deployment der Landing Page minimiert Hosting-Kosten in der Anfangsphase
+* Klare Trennung unterstützt Vertraulichkeit (Qualitätsziel Prio 2): Die öffentliche
+  Landing Page enthält keine Marktdaten; die Web App ist vollständig hinter Authentifizierung
+* Framework-Entscheidung für die Web App kann später fallen, wenn die Anforderungen konkreter
+  sind — kein voreiliger Kompromiss nötig
+* Wartbarkeit (Qualitätsziel Prio 5): Kleinere, fokussierte Codebasen
+
+=== Negative Auswirkungen
+
+* Monorepo-Tooling (Workspaces, ggf. Turborepo) muss eingerichtet und gepflegt werden
+* Shared Code (Design-Tokens, TypeScript-Types) erfordert bewusste Paketstruktur
+* Zwei Build-Pipelines in CI/CD — inkrementeller Aufwand, da Path-Filter durch ADR-0003
+  bereits konzeptionell vorgesehen sind
+
+=== Maßnahmen
+
+* Monorepo-Verzeichnisstruktur festlegen (z.{nbsp}B. `/apps/landing`, `/apps/webapp`,
+  `/packages/shared`)
+* Landing-Page-Projekt mit Next.js initialisieren (SSG-Konfiguration, TypeScript,
+  i18n-Vorbereitung gemäß Kapitel 2)
+* CI/CD-Pipeline für Landing Page einrichten (Path-Filter: `apps/landing/**`)
+* Subdomain-Routing konfigurieren: `caviar-exchange.com` → Landing Page,
+  `app.caviar-exchange.com` → Web App
+* Framework-Entscheidung für die Web App als separaten ADR dokumentieren, sobald die
+  Anforderungen konkreter sind
+* Shared-Code-Paket bei Bedarf extrahieren — erst wenn signifikante Überschneidungen
+  zwischen Landing Page und Web App entstehen

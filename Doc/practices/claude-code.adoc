@@ -1,0 +1,321 @@
+=== Begründung Nutzung Claude Code
+
+Im Folgenden wird hergeleitet, warum Claude Code als KI Unterstützungstool innerhalb von CX genutzt wird.
+
+==== Ausgangslage
+
+Im Projekt CX wird KI nicht als externer Berater oder punktuelles Hilfsmittel verstanden, sondern als integraler Akteur innerhalb der Entwicklungs- und Architekturarbeit.
+
+CX ist geprägt durch:
+
+* komplexe, fachlich geprägte Business-Logik
+* evolutionäre Architektur
+* konsequente Nutzung von Docs-as-Code (z. B. arc42, ADRs)
+* den Anspruch einer konsistenten, langfristig wartbaren Wissensbasis
+
+Vor diesem Hintergrund ist nicht entscheidend, welches Modell oder welches Interface genutzt wird, sondern wie KI Zugriff auf den Projektwissensstand hat.
+
+==== Wissensintegration von KI-Werkzeugen
+
+Für den sinnvollen Einsatz von KI im Projekt CX ist nicht primär das
+verwendete Modell oder die Benutzeroberfläche entscheidend, sondern die
+Art und Tiefe der *Wissensintegration*.
+
+Unter Wissensintegration wird verstanden, in welchem Umfang eine KI
+Zugriff auf den aktuellen Projektwissensstand hat, insbesondere auf
+Quellcode und Dokumentation (Docs-as-Code).
+
+Die folgenden Abstufungen beschreiben qualitativ unterschiedliche
+Integrationsniveaus.
+
+===== Stufe A: Manueller Kontext
+
+Bei Stufe A erhält die KI ausschließlich den Kontext, der ihr explizit
+durch den Nutzer bereitgestellt wird (z. B. durch Kopieren von Code oder
+Text).
+
+Typische Merkmale:
+
+* Kein direkter Zugriff auf Repository oder Projektstruktur
+* Kontext ist selektiv und ausschnittsweise
+* Aktualität liegt vollständig in der Verantwortung des Nutzers
+* Kein Wissen über nicht explizit bereitgestellte Dateien
+
+Beispiele: ChatGPT (Web), Claude (Web)
+
+Geeignet für:
+
+* Diskussion einzelner Codeausschnitte
+* Konzeptionelle oder theoretische Fragestellungen
+* Ad-hoc-Feedback
+
+Nicht geeignet für:
+
+* Umsetzung oder Weiterentwicklung bestehender Architektur
+* Refactorings über mehrere Module
+* Governance- oder Architektur-Reviews
+
+Stufe A ist für CX **nicht ausreichend**, da sie keine konsistente
+Arbeit mit dem bestehenden Wissensstand ermöglicht.
+
+---
+
+===== Stufe B: Indexierter Workspace- oder Repository-Kontext
+
+Bei Stufe B verfügt die KI über einen *impliziten Index* des Projekts.
+Dieser Index wird automatisch aus der vorhandenen Codebasis und ggf.
+Dokumentation erzeugt und dient der KI als interne Wissensstruktur.
+
+Der Begriff *impliziter Index* bedeutet dabei:
+
+* Die KI erstellt **keine explizite Kopie des Repositories**, die für den
+  Nutzer sichtbar oder kontrollierbar wäre.
+* Stattdessen werden Projektartefakte (Dateien, Symbole, Bezeichner,
+  Abhängigkeiten) analysiert und in eine interne, modellabhängige
+  Repräsentation überführt.
+* Diese Repräsentation erlaubt der KI:
+  ** relevante Dateien zu identifizieren,
+  ** Querverweise zu erkennen (z. B. Aufrufbeziehungen),
+  ** semantisch ähnliche Stellen zu finden,
+  ** Struktur- und Namenskonventionen zu berücksichtigen.
+
+Typische Merkmale:
+
+* Zugriff erfolgt **lesend** und **kontextualisiert**, nicht als vollständige
+  Projektsicht in jedem Prompt
+* Der Kontext wird **situativ nachgeladen**, abhängig von der Anfrage
+* Änderungen an der Codebasis werden mit zeitlicher Verzögerung im Index
+  reflektiert
+* Die KI kann Zusammenhänge erkennen, ohne dass der Nutzer alle relevanten
+  Dateien explizit nennen muss
+
+Typische Einschränkungen:
+
+* Keine Garantie, dass *alle* relevanten Dateien berücksichtigt werden
+* Reihenfolge und Gewichtung der herangezogenen Dateien sind für den
+  Nutzer nicht transparent
+* Dokumentation wird nur berücksichtigt, wenn sie:
+  ** Teil des indexierten Projekts ist und
+  ** semantisch als relevant erkannt wird
+
+Beispiele: GitHub Copilot Chat (Repo-Index), JetBrains AI (Projekt-Index)
+
+Geeignet für:
+
+* Umsetzung von Konzepten innerhalb bestehender Strukturen
+* Beantwortung von Fragen zur Codebasis
+* Unterstützung bei User Stories und Bugfixes
+* Eingeschränkte Architektur-Reviews
+
+Grenzen:
+
+* Nicht deterministisch reproduzierbar
+* Für formale Governance-Prüfungen nur eingeschränkt geeignet
+
+---
+
+===== Stufe C: Expliziter, agentischer Repository-Zugriff
+
+Bei Stufe C arbeitet die KI als *Agent* mit explizitem Zugriff auf das
+Repository und dessen Inhalte.
+
+Typische Merkmale:
+
+* Explizites Lesen und Schreiben von Dateien
+* Möglichkeit, Befehle auszuführen (z. B. Tests, Builds, Analysen)
+* Iterative Arbeitsweise mit Rückkopplung (Analyse → Änderung → Verifikation)
+* Dokumentation und Code werden gleichwertig als Wissensquellen behandelt
+
+Eigenschaften:
+
+* Hohe Transparenz über genutzten Kontext
+* Reproduzierbare Ergebnisse
+* Geeignet für Automatisierung und Governance
+* Hoher Integrations- und Kontrollbedarf
+
+Beispiel: Claude Code, agentische Codex-Nutzung mit Repo
+
+Geeignet für:
+
+* Systematische Refactorings
+* Architektur- und Governance-Prüfungen
+* Orchestrierte Workflows
+* Langfristige Wissenssicherung
+
+==== Erkenntnis: Stufe C als notwendige Voraussetzung
+
+Aus der oben beschriebenen Ausgangslage ergibt sich folgende zentrale Erkenntnis:
+
+Für CX ist ausschließlich eine KI-Nutzung sinnvoll, bei der die KI über einen expliziten, agentischen Zugriff auf die Codebasis und die zugehörige Dokumentation verfügt (Stufe C der Wissensintegration).
+
+Alle Formen der KI-Nutzung, die darunter liegen (manueller Kontext oder rein indexbasierter Zugriff), sind für die Kernarbeit in CX nicht ausreichend.
+
+===== Begründung
+
+Eine KI mit explizitem Repository-Zugriff (Stufe C) ist die einzige Form, die:
+
+* den vollständigen aktuellen Wissensstand berücksichtigen kann
+* explizit nachvollziehbar macht, welche Dateien und Dokumente verwendet wurden
+* reproduzierbare Ergebnisse ermöglicht
+* Architektur- und Governance-Prüfungen erlaubt
+* Drift zwischen Code und Dokumentation vermeidet
+
+Alle anderen Integrationsformen führen zwangsläufig zu:
+
+* Wissenslücken
+* impliziten Annahmen
+* einer „zweiten Wahrheit“ neben dem Repository
+* nicht überprüfbaren oder nicht reproduzierbaren Ergebnissen
+
+===== Abgrenzung
+
+Diese Festlegung bedeutet ausdrücklich nicht, dass KI-Nutzung unterhalb von Stufe C grundsätzlich verboten oder wertlos ist.
+
+Formen unterhalb von Stufe C können weiterhin sinnvoll sein für:
+
+* allgemeines Brainstorming ohne Projektbezug
+* Erklärungen allgemeiner Konzepte
+* sprachliche Umformulierungen
+* informelles „Rubber-Duck“-Denken
+
+Diese Nutzungen gelten jedoch als außerhalb des Systems CX und sind nicht Teil der eigentlichen Entwicklungs-, Architektur- oder Governance-Arbeit.
+
+==== Entscheidungsmatrix
+
+Für CX reduziert sich die Auswahl geeigneter KI-Werkzeuge bewusst auf solche,
+
+* die expliziten Lesezugriff auf das Repository haben
+* die Dokumentation und Code gleichwertig berücksichtigen
+* deren Arbeitsweise nachvollziehbar ist
+* die in iterative, überprüfbare Workflows eingebunden werden können
+
+Die Bewertung einzelner KI-Tools ist erst dann sinnvoll, wenn sie diese Grundvoraussetzung erfüllen.
+
+Kombiniert man diese Tatsache mit den Kosten und Einschränkungen bzgl. der IDE Auswahl ergibt sich folgende Entscheidungsmatrix:
+
+[cols="3,1,1,4", options="header"]
+|===
+| KI-Werkzeug
+| Stufe C erfüllt
+| Kosten
+| Bemerkung
+
+| Claude Code
+| Ja
+| Mittel
+| Derzeit bestes Gesamtpaket für agentisches Arbeiten mit Repository-Zugriff
+
+| OpenAI Codex (agentische Nutzung)
+| Ja
+| Mittel
+| Technisch stark, erfordert klare Regeln und eigenes Governance-Setup
+
+| Eigene agentische KI-Lösung
+| Ja
+| Hoch
+| Ideal für langfristige Architektur-Governance, hoher Initial- und Wartungsaufwand
+
+| JetBrains AI Assistant
+| Nein
+| Mittel
+| Sehr produktiv für Refactorings, aber kein vollwertiger Akteur mit Stufe C
+
+| GitHub Copilot (Chat / Workspace)
+| Nein
+| Niedrig–Mittel
+| Indexierter Kontext, aber kein expliziter Wissenszugriff
+
+| Web-basierte KI-Chats
+| Nein
+| Niedrig
+| Arbeiten außerhalb des Systems, erzeugen eine zweite Wissensbasis
+|===
+
+==== Entscheidung
+
+Claude Code setzt sich durch, weil Stufe C eine klare Voraussetzung ist und Claude Code gezielt für agentisches Arbeiten entwickelt wurde.
+
+==== Wissenssteuerung über CLAUDE.md
+
+Claude Code nutzt sogenannte `CLAUDE.md`-Dateien als projektspezifische Instruktionsdateien.
+Diese Dateien werden automatisch beim Session-Start geladen und steuern, welches Wissen
+der KI-Agent über das Projekt hat — vergleichbar mit einer Systemkonfiguration, die den
+Agenten auf den aktuellen Projektwissensstand bringt.
+
+In CX werden über `CLAUDE.md`-Dateien unter anderem hinterlegt:
+
+* Qualitätsziele und deren Priorisierung
+* Zentrale Constraints und Randbedingungen
+* Das Domänenmodell und die Akteursstruktur
+* Verweise auf ADRs, DDs und das Glossar
+* Konventionen für Dokumentation und Code
+
+===== Hierarchisches Ladeverhalten
+
+Claude Code entdeckt `CLAUDE.md`-Dateien auf mehreren Ebenen und lädt sie kontextabhängig:
+
+[cols="2,2,3", options="header"]
+|===
+| Ebene
+| Ladezeitpunkt
+| Inhalt
+
+| *Root* (`.claude/CLAUDE.md`)
+| Sofort bei Session-Start
+| Projektübergreifendes Wissen: Qualitätsziele, Constraints, Domänenmodell, ADR-Index
+
+| *Unterverzeichnis* (z.{nbsp}B. `docs/.claude/CLAUDE.md`)
+| Lazy — sobald Claude Dateien in diesem Verzeichnis liest
+| Bereichsspezifisches Wissen: Doku-Konventionen, Kapitelstatus, Diagramm-Tooling
+
+| *Unterverzeichnis* (z.{nbsp}B. `app/.claude/CLAUDE.md`)
+| Lazy — sobald Claude Dateien in diesem Verzeichnis liest
+| Bereichsspezifisches Wissen: Tech-Stack-Details, API-Konventionen, Test-Strategie
+|===
+
+Dabei gilt: *Spezifischere Anweisungen überschreiben allgemeinere.* Wenn die Root-Datei
+eine allgemeine Regel definiert und eine Unterverzeichnis-Datei eine abweichende Regel
+für ihren Bereich, gilt im jeweiligen Kontext die spezifischere Anweisung.
+
+===== Geplante Struktur im Monorepo
+
+Gemäß ADR-0003 (Monorepo-Strategie) wird das Projekt in einer gemeinsamen
+Repository-Struktur organisiert. Die `CLAUDE.md`-Hierarchie bildet diese Struktur ab:
+
+[source]
+----
+/
+├── .claude/CLAUDE.md            # Projektübergreifend:
+│                                # Qualitätsziele, Constraints, Domänenmodell,
+│                                # ADR/DD-Index, Glossar-Regeln
+├── docs/
+│   ├── .claude/CLAUDE.md        # Doku-spezifisch:
+│   │                            # AsciiDoc-Konventionen, Kapitelstatus,
+│   │                            # Diagramm-Tooling, Rendering-Regeln
+│   ├── arc42/
+│   ├── decisions/
+│   └── diagrams/
+│
+└── app/
+    ├── .claude/CLAUDE.md        # Code-spezifisch:
+    │                            # Kotlin/Spring-Boot-Konventionen,
+    │                            # React/TypeScript-Regeln, API-Design, Tests
+    ├── backend/
+    └── frontend/
+----
+
+Diese Struktur stellt sicher, dass Claude Code *immer* Zugriff auf das
+projektübergreifende Architekturwissen hat (Root-Ebene) und *zusätzlich* den jeweiligen
+Bereichskontext erhält, sobald in `docs/` oder `app/` gearbeitet wird.
+
+===== Bezug zur Repository-Strategie
+
+Die hierarchische Wissenssteuerung über `CLAUDE.md` ist ein wesentlicher Grund für die
+Monorepo-Entscheidung (ADR-0003). In einem Polyrepo-Setup wären die Instruktionsdateien
+auf mehrere Repositories verteilt und müssten manuell pro Session verknüpft werden —
+ein Vorgehen, das der in CX geforderten Stufe{nbsp}C (expliziter, agentischer Zugriff)
+widerspricht.
+
+Im Monorepo hingegen entsteht eine *natürliche Wissenshierarchie*: Das Architekturwissen
+aus der Dokumentation ist automatisch verfügbar, wenn am Code gearbeitet wird — ohne
+manuelle Kontextbereitstellung, ohne Synchronisationsaufwand, ohne Drift-Risiko.

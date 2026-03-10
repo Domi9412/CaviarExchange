@@ -1,0 +1,122 @@
+= ADR-0002: Architekturdokumentation mit arc42
+:status: akzeptiert
+:datum: 2026-01-25
+:entscheider: Architekt
+:tags: Architektur, Dokumentation, Prozess
+
+== Kontext
+
+Für das Projekt CXC ist eine konsistente, vollständige und langfristig wartbare
+Architekturdokumentation erforderlich.
+
+Neben der grundsätzlichen Entscheidung für Docs-as-Code (siehe ADR-0001)
+musste festgelegt werden, **nach welcher Struktur** die Architektur dokumentiert wird.
+
+Ohne eine verbindliche Struktur besteht die Gefahr:
+
+* unvollständiger oder inkonsistenter Dokumentation,
+* schwer auffindbarer Informationen,
+* individueller Interpretationen durch einzelne Teammitglieder,
+* erschwertem Onboarding neuer Entwickler.
+
+Die Wahl der Dokumentationsstruktur hat keinen direkten Einfluss
+auf die Softwarearchitektur selbst, beeinflusst jedoch maßgeblich,
+wie Architektur verstanden, kommuniziert und weiterentwickelt wird.
+
+Ein späterer Wechsel der Dokumentationsstruktur würde eine
+umfangreiche Umstrukturierung der gesamten Dokumentation erfordern
+und ist mit hohem manuellen Aufwand verbunden.
+
+== Entscheidung
+
+Die Architekturdokumentation des Projekts CXC wird gemäß dem arc42-Template strukturiert.
+
+arc42 ist die verbindliche Gliederung für:
+
+* Architekturüberblick
+* Kontext- und Bausteinsichten
+* Laufzeit- und Verteilungssichten
+* Querschnittliche Konzepte
+* Qualitätsanforderungen
+* Risiken und technische Schulden
+
+Abweichungen von der arc42-Struktur sind nur in begründeten Ausnahmefällen zulässig.
+
+== Betrachtete Alternativen
+
+=== Individuelle oder frei gestaltete Dokumentationsstruktur
+
+Beschreibung:
+Die Dokumentation wird ohne festes Template erstellt und individuell strukturiert.
+
+Vorteile:
+
+* Maximale Flexibilität
+* Keine Einarbeitung in ein bestehendes Modell erforderlich
+
+Nachteile:
+
+* Hohe Inkonsistenz zwischen Kapiteln
+* Wichtige Aspekte werden leicht vergessen
+* Starke Abhängigkeit von einzelnen Personen
+* Erschwertes Onboarding
+* Vergleichbarkeit und Weiterentwicklung der Dokumentation leiden
+
+=== Alternative Dokumentationsframeworks
+
+Beschreibung:
+Verwendung anderer, teilweise weniger verbreiteter Architektur-Templates.
+
+Vorteile:
+
+* Teilweise ähnliche Struktur
+
+Nachteile:
+
+* Geringere Verbreitung
+* Weniger etablierte Best Practices
+* Geringere Wiedererkennbarkeit für neue Teammitglieder
+
+=== arc42 (gewählt)
+
+Beschreibung:
+Verwendung des etablierten arc42-Templates zur Strukturierung der Architekturdokumentation.
+
+Vorteile:
+* Klare, bewährte Struktur
+* Hohe Vollständigkeit
+* Weit verbreitet und gut dokumentiert
+* Unterstützt unterschiedliche Abstraktionsebenen
+* Sehr gut geeignet für komplexe Systeme
+* Erleichtert Kommunikation und Onboarding
+
+Nachteile:
+* Initialer Einarbeitungsaufwand
+* Gefahr von Überdokumentation ohne klare Leitlinien
+
+== Konsequenzen
+
+=== Positive Auswirkungen
+
+* Einheitliche und vollständige Architekturdokumentation
+* Reduzierung von Wissensinseln
+* Besseres gemeinsames Architekturverständnis
+* Erleichtertes Onboarding neuer Teammitglieder
+* Klare Orientierung bei Erweiterung und Pflege der Dokumentation
+* Gute Kombinierbarkeit mit Docs-as-Code und textbasierten Diagrammen
+
+=== Negative Auswirkungen
+
+* Initialer Aufwand zur Einarbeitung in arc42
+* Notwendigkeit, bewusst pragmatisch zu dokumentieren
+* Disziplin erforderlich, um Überdokumentation zu vermeiden
+
+== Langfristige Bewertung
+
+Die Entscheidung für arc42 ist bewusst langfristig getroffen worden.
+Ein späterer Wechsel der Dokumentationsstruktur würde eine
+umfangreiche Umorganisation der bestehenden Dokumentation erfordern
+und ist mit erhöhtem Risiko von Wissensverlust verbunden.
+
+Die Vorteile einer standardisierten, etablierten Struktur
+überwiegen den initialen Mehraufwand deutlich.
